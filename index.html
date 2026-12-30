@@ -310,7 +310,6 @@
         <nav id="owner-nav-menu" class="side-nav" aria-label="Owner Navigation">
           <button type="button" id="owner-nav-overview-btn" class="nav-item active" data-owner-section="owner-overview-section">Dashboard</button>
           <button type="button" id="owner-nav-profile-btn" class="nav-item" data-owner-section="owner-profile-section">Profile</button>
-          <button type="button" id="owner-nav-requests-btn" class="nav-item" data-owner-section="owner-requests-section">Requests</button>
           <button type="button" id="owner-nav-workers-btn" class="nav-item" data-owner-section="owner-workers-section">Workers</button>
           <button type="button" id="owner-nav-projects-btn" class="nav-item" data-owner-section="owner-projects-section">Projects</button>
           <button type="button" id="owner-nav-reports-btn" class="nav-item" data-owner-section="owner-reports-section">Work Reports</button>
@@ -362,10 +361,7 @@
                 <span class="mgmt-label">Profile</span>
               </button>
               <button type="button" id="owner-card-requests-btn" class="mgmt-card" data-owner-section="owner-requests-section">
-                <span class="mgmt-icon" aria-hidden="true">📥</span>
-                <span class="mgmt-label">Requests</span>
-              </button>
-              <button type="button" id="owner-card-workers-btn" class="mgmt-card" data-owner-section="owner-workers-section">
+                <span class="mgmt-icon" aria-hidden="true">📥<button type="button" id="owner-card-workers-btn" class="mgmt-card" data-owner-section="owner-workers-section">
                 <span class="mgmt-icon" aria-hidden="true">👥</span>
                 <span class="mgmt-label">Workers</span>
               </button>
@@ -427,60 +423,6 @@
                 <p id="owner-profile-message" class="form-message" role="status"></p>
                 <button type="submit" id="owner-save-profile-btn" class="btn btn-primary">Save Profile</button>
               </form>
-            </div>
-          </section>
-
-          <!-- Owner Worker Registration Requests Section -->
-          <section id="owner-requests-section" class="dashboard-section hidden" aria-label="Worker Registration Requests">
-            <div class="section-header">
-              <h3>Worker Requests</h3>
-              <div class="section-controls">
-                <select id="owner-request-status-filter" aria-label="Filter requests by status">
-                  <option value="pending">Pending</option>
-                  <option value="approved">Approved</option>
-                  <option value="rejected">Rejected</option>
-                  <option value="all">All Requests</option>
-                </select>
-                <button type="button" id="owner-refresh-requests-btn" class="btn btn-outline btn-sm">Refresh</button>
-              </div>
-            </div>
-            <div class="table-wrap">
-              <table id="owner-requests-table" class="data-table">
-                <thead>
-                  <tr>
-                    <th>Photo</th>
-                    <th>Applicant Name</th>
-                    <th>Mobile</th>
-                    <th>Email</th>
-                    <th>Worker ID</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="owner-requests-tbody"></tbody>
-              </table>
-            </div>
-            <p id="owner-requests-empty" class="empty-state">No registration requests found.</p>
-
-            <!-- Applicant Details Drawer/Panel -->
-            <div id="owner-request-detail-card" class="detail-card hidden" aria-label="Applicant Details">
-              <div class="detail-header">
-                <h4>Applicant Details</h4>
-                <button type="button" id="owner-close-request-detail-btn" class="btn btn-outline btn-sm">Close</button>
-              </div>
-              <div id="owner-request-detail-body" class="detail-body"></div>
-              <div class="form-group">
-                <label for="owner-assign-worker-id-input">Assign Unique Worker ID (on Approve)</label>
-                <input type="text" id="owner-assign-worker-id-input" placeholder="e.g. MTS-1001" />
-              </div>
-              <div class="form-group">
-                <label for="owner-request-reject-reason">Rejection Reason (if Rejecting)</label>
-                <textarea id="owner-request-reject-reason" rows="2" placeholder="Enter reason for rejection"></textarea>
-              </div>
-              <div class="action-row">
-                <button type="button" id="owner-approve-request-btn" class="btn btn-primary">Approve Request</button>
-                <button type="button" id="owner-reject-request-btn" class="btn btn-danger">Reject Request</button>
-              </div>
             </div>
           </section>
 
