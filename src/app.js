@@ -2828,107 +2828,76 @@ document.addEventListener("click", (e) => {
 
 // === MTS_AUTH_FIX_CLEAN ===
 (()=>{
-  const SCREENS = [
-    "opening-screen",
-    "auth-choice-screen",
-    "owner-login-screen",
-    "worker-login-screen",
-    "worker-register-screen",
-    "owner-dashboard-screen",
-    "worker-dashboard-screen"
-  ];
-  const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
-  const AUTH_IDS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen"];
-  const STYLE_ID = "mts-clean-gate-css";
+  const ALL = ["opening-screen","auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  const AUTH = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen"];
+  const DASH = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
+  let splash = true, nav = false, started = false;
+  const role = ()=> window.__mtsVerifiedRole || "";
 
-  let splashActive = true;
-  let userNavigated = false;
-  let timerStarted = false;
+  const css = document.getElementById("mts-gate-style") || Object.assign(document.createElement("style"), {
+    id: "mts-gate-style",
+    textContent: `
+      body.mts-gate-splash #owner-dashboard-screen,
+      body.mts-gate-splash #worker-dashboard-screen,
+      body.mts-gate-splash #mts-wk-dash-v3,
+      body.mts-gate-auth #owner-dashboard-screen,
+      body.mts-gate-auth #worker-dashboard-screen,
+      body.mts-gate-auth #mts-wk-dash-v3{display:none!important;visibility:hidden!important}
+      body.mts-gate-splash #opening-screen{position:fixed!important;inset:0!important;z-index:2147483646!important;display:flex!important;align-items:center!important;justify-content:center!important;background:#070b14!important;opacity:1!important;visibility:visible!important}
+      body.mts-gate-auth #auth-choice-screen.mts-force-show,
+      body.mts-gate-auth #owner-login-screen.mts-force-show,
+      body.mts-gate-auth #worker-login-screen.mts-force-show,
+      body.mts-gate-auth #worker-register-screen.mts-force-show{display:block!important;visibility:visible!important;opacity:1!important}
+    `
+  });
+  if(!css.parentNode) (document.head||document.documentElement).appendChild(css);
 
-  const hasRole = ()=> (window.__mtsVerifiedRole === "owner" || window.__mtsVerifiedRole === "worker");
-
-  const ensureStyle = ()=>{
-    if(document.getElementById(STYLE_ID)) return;
-    const st = document.createElement("style");
-    st.id = STYLE_ID;
-    st.textContent = `
-      body.mts-splash-lock #owner-dashboard-screen,
-      body.mts-splash-lock #worker-dashboard-screen,
-      body.mts-splash-lock #mts-wk-dash-v3,
-      body.mts-auth-mode #owner-dashboard-screen,
-      body.mts-auth-mode #worker-dashboard-screen,
-      body.mts-auth-mode #mts-wk-dash-v3 {
-        display: none !important;
-        visibility: hidden !important;
-        pointer-events: none !important;
-      }
-      body.mts-splash-lock #opening-screen {
-        display: flex !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-        position: fixed !important;
-        inset: 0 !important;
-        z-index: 2147483647 !important;
-        background: #070b14 !important;
-        align-items: center !important;
-        justify-content: center !important;
-      }
-    `;
-    (document.head || document.documentElement).appendChild(st);
-  };
-
-  const showScreen = (targetId)=>{
+  const show = (id)=>{
     if(!document.body) return;
-    ensureStyle();
-    const role = window.__mtsVerifiedRole || "";
-    const isSplash = targetId === "opening-screen" && splashActive && !role;
-    const isAuth = AUTH_IDS.includes(targetId) && !role;
-
-    document.body.classList.toggle("mts-splash-lock", isSplash);
+    const r = role();
+    const isSplash = id==="opening-screen" && splash && !r;
+    const isAuth = AUTH.includes(id) && !r;
+    document.body.classList.toggle("mts-gate-splash", isSplash);
+    document.body.classList.toggle("mts-gate-auth", !isSplash && isAuth);
     document.body.classList.toggle("mts-auth-mode", !isSplash && isAuth);
-    document.body.dataset.mtsScreen = targetId;
-
-    SCREENS.forEach(id=>{
-      const el = document.getElementById(id);
+    document.body.dataset.mtsScreen = id;
+    ALL.forEach(x=>{
+      const el = document.getElementById(x);
       if(!el) return;
-      const on = id === targetId;
+      const on = x===id;
       el.classList.toggle("hidden", !on);
       el.classList.toggle("active", on);
-      el.style.setProperty("display", on ? (id === "opening-screen" ? "flex" : "block") : "none", "important");
+      el.classList.toggle("mts-force-show", on);
+      el.style.setProperty("display", on ? (x==="opening-screen"?"flex":"block") : "none", "important");
       el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
+      el.style.setProperty("opacity", on ? "1" : "0", "important");
     });
-
-    DASH_IDS.forEach(id=>{
-      const el = document.getElementById(id);
+    DASH.forEach(x=>{
+      const el = document.getElementById(x);
       if(!el) return;
-      const allow = (id === "owner-dashboard-screen" && targetId === "owner-dashboard-screen") ||
-                    ((id === "worker-dashboard-screen" || id === "mts-wk-dash-v3") && targetId === "worker-dashboard-screen");
-      el.style.setProperty("display", allow ? "block" : "none", "important");
-      el.style.setProperty("visibility", allow ? "visible" : "hidden", "important");
-      el.style.setProperty("pointer-events", allow ? "auto" : "none", "important");
+      const ok = (x==="owner-dashboard-screen" && id==="owner-dashboard-screen") ||
+                 ((x==="worker-dashboard-screen"||x==="mts-wk-dash-v3") && id==="worker-dashboard-screen");
+      el.classList.toggle("hidden", !ok);
+      el.style.setProperty("display", ok?"block":"none", "important");
+      el.style.setProperty("pointer-events", ok?"auto":"none", "important");
     });
   };
 
-  const syncGate = ()=>{
-    const role = window.__mtsVerifiedRole || "";
-    if(role === "owner") return showScreen("owner-dashboard-screen");
-    if(role === "worker") return showScreen("worker-dashboard-screen");
-    if(splashActive && !userNavigated && document.getElementById("opening-screen")){
-      return showScreen("opening-screen");
-    }
-    const activeAuth = ["owner-login-screen","worker-login-screen","worker-register-screen"].find(id=>{
-      const el = document.getElementById(id);
-      return el && !el.classList.contains("hidden") && el.dataset.mtsUserOpen === "1";
-    });
-    showScreen(activeAuth || "auth-choice-screen");
+  const boot = ()=>{
+    if(started) return;
+    started = true;
+    const r = role();
+    if(r==="owner") return show("owner-dashboard-screen");
+    if(r==="worker") return show("worker-dashboard-screen");
+    show("opening-screen");
+    setTimeout(()=>{ if(!role() && !nav){ splash=false; show("auth-choice-screen"); } }, 1800);
   };
 
-  document.addEventListener("click",(e)=>{
-    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
-    if(!btn) return;
-    userNavigated = true;
-    splashActive = false;
-    const map = {
+  document.addEventListener("click", e=>{
+    const b = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
+    if(!b) return;
+    nav = true; splash = false;
+    const m = {
       "show-owner-login-btn":"owner-login-screen",
       "show-worker-login-btn":"worker-login-screen",
       "switch-to-register-btn":"worker-register-screen",
@@ -2938,45 +2907,9 @@ document.addEventListener("click", (e) => {
       "worker-register-back-btn":"auth-choice-screen",
       "pending-back-to-login-btn":"worker-login-screen"
     };
-    const t = map[btn.id];
-    if(t){
-      const el = document.getElementById(t);
-      if(el) el.dataset.mtsUserOpen = "1";
-      requestAnimationFrame(()=>showScreen(t));
-    }
+    if(m[b.id]) show(m[b.id]);
   }, true);
 
-  document.addEventListener("submit",(e)=>{
-    const f = e.target;
-    if(!f || !f.id) return;
-    userNavigated = true;
-    splashActive = false;
-    const emailVal = (f.querySelector('input[type="email"],#owner-email,#worker-login-email')?.value || "").trim();
-    if(f.id === "owner-login-form" && emailVal.includes("@")){
-      window.__mtsVerifiedRole = "owner";
-      setTimeout(()=>showScreen("owner-dashboard-screen"), 250);
-    } else if(f.id === "worker-login-form" && emailVal.includes("@")){
-      window.__mtsVerifiedRole = "worker";
-      setTimeout(()=>showScreen("worker-dashboard-screen"), 250);
-    }
-  }, true);
-
-  const start = ()=>{
-    syncGate();
-    if(timerStarted || hasRole()) return;
-    timerStarted = true;
-    setTimeout(()=>{
-      splashActive = false;
-      if(!hasRole() && !userNavigated){
-        showScreen("auth-choice-screen");
-      }
-    }, 1800);
-  };
-
-  if(document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start, { once: true });
-  } else {
-    start();
-  }
-  window.addEventListener("load", ()=>{ if(splashActive && !hasRole()) showScreen("opening-screen"); }, { once: true });
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded", boot, {once:true});
+  else boot();
 })();
