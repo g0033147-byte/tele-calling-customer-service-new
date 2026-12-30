@@ -2839,7 +2839,7 @@ document.addEventListener("click", (e) => {
   ];
   const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
   const AUTH_IDS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen"];
-  const LOCK_STYLE_ID = "mts-clean-gate-css";
+  const STYLE_ID = "mts-clean-gate-css";
 
   let splashActive = true;
   let userNavigated = false;
@@ -2847,10 +2847,10 @@ document.addEventListener("click", (e) => {
 
   const hasRole = ()=> (window.__mtsVerifiedRole === "owner" || window.__mtsVerifiedRole === "worker");
 
-  const ensureGateStyle = ()=>{
-    if(document.getElementById(LOCK_STYLE_ID)) return;
+  const ensureStyle = ()=>{
+    if(document.getElementById(STYLE_ID)) return;
     const st = document.createElement("style");
-    st.id = LOCK_STYLE_ID;
+    st.id = STYLE_ID;
     st.textContent = `
       body.mts-splash-lock #owner-dashboard-screen,
       body.mts-splash-lock #worker-dashboard-screen,
@@ -2879,8 +2879,7 @@ document.addEventListener("click", (e) => {
 
   const showScreen = (targetId)=>{
     if(!document.body) return;
-    ensureGateStyle();
-
+    ensureStyle();
     const role = window.__mtsVerifiedRole || "";
     const isSplash = targetId === "opening-screen" && splashActive && !role;
     const isAuth = AUTH_IDS.includes(targetId) && !role;
@@ -2895,13 +2894,8 @@ document.addEventListener("click", (e) => {
       const on = id === targetId;
       el.classList.toggle("hidden", !on);
       el.classList.toggle("active", on);
-      if(id === "opening-screen"){
-        el.style.setProperty("display", on ? "flex" : "none", "important");
-        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
-      } else {
-        el.style.setProperty("display", on ? "block" : "none", "important");
-        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
-      }
+      el.style.setProperty("display", on ? (id === "opening-screen" ? "flex" : "block") : "none", "important");
+      el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
     });
 
     DASH_IDS.forEach(id=>{
