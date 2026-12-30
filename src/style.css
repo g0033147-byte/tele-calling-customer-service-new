@@ -975,3 +975,18 @@ body[data-mts-role="worker"] #login-screen {
   background: rgba(250, 204, 21, 0.18);
   color: #facc15;
 }
+
+body[data-mts-mode="worker"] #worker-dashboard-screen,
+body[data-mts-mode="worker"] #worker-dashboard-screen.active {
+  display: block !important;
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+  overflow-x: hidden;
+}
+body[data-mts-mode="worker"] #worker-dashboard-screen * {
+  animation: none !important;
+  transition: none !important;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
