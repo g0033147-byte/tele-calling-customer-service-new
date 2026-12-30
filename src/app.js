@@ -115,7 +115,7 @@ function routeAfterOpening() {
       state.user = pendingAuthUser;
       state.profile = pendingAuthProfile;
       state.role = "owner";
-      enterDashboard().catch(fail);
+      /* explicit login required */
       return;
     }
     if (pendingAuthProfile.role === "worker" && pendingAuthProfile.status === "active" && pendingAuthProfile.approvalStatus === "approved") {
@@ -224,7 +224,7 @@ onAuthStateChanged(auth,async user=>{
     }
   }catch(e){console.error(e);}
 });
-async function logout(){const prevRole=state.role;await signOut(auth);state.user=null;state.profile=null;state.role=null;go(prevRole==="owner"?"owner-login-screen":"worker-login-screen");}
+async function logout(){const prevRole=state.role;await signOut(auth);state.user=null;state.profile=null;state.role=null;window.__mtsVerifiedRole="";go(prevRole==="owner"?"owner-login-screen":"worker-login-screen");}
 $("owner-logout-btn")?.addEventListener("click",logout);
 $("worker-logout-btn")?.addEventListener("click",logout);
 
