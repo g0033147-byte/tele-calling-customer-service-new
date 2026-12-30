@@ -2825,106 +2825,66 @@ document.addEventListener("click", (e) => {
 
 
 
-// === MTS_AUTH_FIX_V19 ===
+
+// === MTS_AUTH_FIX_CLEAN ===
 (()=>{
-  const SCREENS = [
-    "auth-choice-screen",
-    "owner-login-screen",
-    "worker-login-screen",
-    "worker-register-screen",
-    "owner-dashboard-screen",
-    "worker-dashboard-screen"
-  ];
-  let busy = false;
-
-  const paintScreen = (targetId)=>{
-    if(!document.body || busy) return;
-    busy = true;
-    try{
-      SCREENS.forEach(id=>{
-        const el = document.getElementById(id);
-        if(!el) return;
-        const on = id === targetId;
-        el.classList.toggle("hidden", !on);
-        el.style.setProperty("display", on ? "block" : "none", "important");
-        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
-      });
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk && targetId !== "worker-dashboard-screen"){
-        wk.style.setProperty("display", "none", "important");
-      }
-    } finally {
-      setTimeout(()=>{ busy = false; }, 120);
-    }
-  };
-
-  document.addEventListener("click", (e)=>{
-    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn");
-    if(!btn) return;
-    const map = {
-      "show-owner-login-btn": "owner-login-screen",
-      "show-worker-login-btn": "worker-login-screen",
-      "owner-login-back-btn": "auth-choice-screen",
-      "worker-login-back-btn": "auth-choice-screen"
-    };
-    requestAnimationFrame(()=>paintScreen(map[btn.id]));
-  }, true);
-
-  document.addEventListener("submit", (e)=>{
-    const f = e.target;
-    if(!f) return;
-    if(f.id === "owner-login-form") paintScreen("owner-login-screen");
-    if(f.id === "worker-login-form") paintScreen("worker-login-screen");
-  }, true);
-})();
-
-/* MTS_STRICT_LOGIN_GATE_V1 */
-(()=>{
-  const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
-  const getRole = ()=> window.__mtsVerifiedRole || "";
-  const hideAllDash = ()=>{
-    DASH_IDS.forEach(id=>{
+  const SCREENS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  const showScreen = (targetId)=>{
+    if(!document.body) return;
+    SCREENS.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
-      el.classList.add("hidden");
-      el.classList.remove("active");
-      el.style.setProperty("display","none","important");
+      const on = id === targetId;
+      el.classList.toggle("hidden", !on);
+      el.classList.toggle("active", on);
+      el.style.setProperty("display", on ? "block" : "none", "important");
+      el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
     });
-  };
-  const applyGate = ()=>{
-    const role = getRole();
-    if(!role){
-      hideAllDash();
-      return;
-    }
-    if(role === "owner"){
-      ["worker-dashboard-screen","mts-wk-dash-v3"].forEach(id=>{
-        const el = document.getElementById(id);
-        if(el){ el.classList.add("hidden"); el.style.setProperty("display","none","important"); }
-      });
-      const ow = document.getElementById("owner-dashboard-screen");
-      if(ow){ ow.classList.remove("hidden"); ow.style.setProperty("display","block","important"); }
-    } else if(role === "worker"){
-      const ow = document.getElementById("owner-dashboard-screen");
-      if(ow){ ow.classList.add("hidden"); ow.style.setProperty("display","none","important"); }
-      const wk = document.getElementById("worker-dashboard-screen");
-      if(wk){ wk.classList.remove("hidden"); wk.style.setProperty("display","block","important"); }
+    const wk = document.getElementById("mts-wk-dash-v3");
+    if(wk){
+      const onWk = targetId === "worker-dashboard-screen";
+      wk.style.setProperty("display", onWk ? "block" : "none", "important");
     }
   };
+  const syncGate = ()=>{
+    const role = window.__mtsVerifiedRole || "";
+    if(role === "owner") return showScreen("owner-dashboard-screen");
+    if(role === "worker") return showScreen("worker-dashboard-screen");
+    const activeAuth = ["owner-login-screen","worker-login-screen","worker-register-screen"].find(id=>{
+      const el = document.getElementById(id);
+      return el && !el.classList.contains("hidden");
+    });
+    showScreen(activeAuth || "auth-choice-screen");
+  };
+  document.addEventListener("click",(e)=>{
+    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
+    if(!btn) return;
+    const map = {
+      "show-owner-login-btn":"owner-login-screen",
+      "show-worker-login-btn":"worker-login-screen",
+      "switch-to-register-btn":"worker-register-screen",
+      "switch-to-worker-login-btn":"worker-login-screen",
+      "owner-login-back-btn":"auth-choice-screen",
+      "worker-login-back-btn":"auth-choice-screen",
+      "worker-register-back-btn":"auth-choice-screen",
+      "pending-back-to-login-btn":"worker-login-screen"
+    };
+    const t = map[btn.id];
+    if(t) requestAnimationFrame(()=>showScreen(t));
+  }, true);
   document.addEventListener("submit",(e)=>{
     const f = e.target;
     if(!f || !f.id) return;
-    const emailInput = f.querySelector('input[type="email"], input[name*="email" i], #owner-email, #worker-login-email');
-    const val = (emailInput?.value || "").trim();
-    if(f.id === "owner-login-form" && val.includes("@")){
+    const emailVal = (f.querySelector('input[type="email"],#owner-email,#worker-login-email')?.value || "").trim();
+    if(f.id === "owner-login-form" && emailVal.includes("@")){
       window.__mtsVerifiedRole = "owner";
-      setTimeout(applyGate, 250);
-    } else if(f.id === "worker-login-form" && val.includes("@")){
+      setTimeout(()=>showScreen("owner-dashboard-screen"), 250);
+    } else if(f.id === "worker-login-form" && emailVal.includes("@")){
       window.__mtsVerifiedRole = "worker";
-      setTimeout(applyGate, 250);
+      setTimeout(()=>showScreen("worker-dashboard-screen"), 250);
     }
   }, true);
-  hideAllDash();
-  const iv = setInterval(applyGate, 200);
-  window.addEventListener("beforeunload", ()=>clearInterval(iv));
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncGate);
+  else syncGate();
+  window.addEventListener("load", syncGate);
 })();
