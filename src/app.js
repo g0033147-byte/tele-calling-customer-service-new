@@ -2829,10 +2829,23 @@ document.addEventListener("click", (e) => {
 // === MTS_AUTH_FIX_CLEAN ===
 (()=>{
   const SCREENS = ["opening-screen","auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
   let userNavigated = false;
   let splashDone = false;
+
+  const hasRole = ()=> (window.__mtsVerifiedRole === "owner" || window.__mtsVerifiedRole === "worker");
+
+  const applyModeClass = (screenId)=>{
+    const b = document.body;
+    if(!b) return;
+    const isAuth = screenId === "opening-screen" || screenId === "auth-choice-screen" || screenId === "owner-login-screen" || screenId === "worker-login-screen" || screenId === "worker-register-screen";
+    b.classList.toggle("mts-auth-mode", isAuth && !hasRole());
+    b.dataset.mtsScreen = screenId;
+  };
+
   const showScreen = (targetId)=>{
     if(!document.body) return;
+    applyModeClass(targetId);
     SCREENS.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
@@ -2841,19 +2854,28 @@ document.addEventListener("click", (e) => {
       el.classList.toggle("active", on);
       el.style.setProperty("display", on ? "block" : "none", "important");
       el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
-      if(id === "opening-screen" && on){
-        el.style.setProperty("position", "fixed", "important");
-        el.style.setProperty("inset", "0", "important");
-        el.style.setProperty("z-index", "99999", "important");
+      if(id === "opening-screen"){
+        if(on){
+          el.style.setProperty("position", "fixed", "important");
+          el.style.setProperty("inset", "0", "important");
+          el.style.setProperty("z-index", "999999", "important");
+        }else{
+          el.style.removeProperty("position");
+          el.style.removeProperty("inset");
+          el.style.removeProperty("z-index");
+        }
       }
     });
-    const wk = document.getElementById("mts-wk-dash-v3");
-    if(wk){
-      const onWk = targetId === "worker-dashboard-screen";
-      wk.style.setProperty("display", onWk ? "block" : "none", "important");
-      wk.style.setProperty("pointer-events", onWk ? "auto" : "none", "important");
-    }
+    DASH_IDS.forEach(id=>{
+      const el = document.getElementById(id);
+      if(!el) return;
+      const allow = (id === "owner-dashboard-screen" && targetId === "owner-dashboard-screen") ||
+                    ((id === "worker-dashboard-screen" || id === "mts-wk-dash-v3") && targetId === "worker-dashboard-screen");
+      el.style.setProperty("display", allow ? "block" : "none", "important");
+      el.style.setProperty("pointer-events", allow ? "auto" : "none", "important");
+    });
   };
+
   const syncGate = ()=>{
     const role = window.__mtsVerifiedRole || "";
     if(role === "owner") return showScreen("owner-dashboard-screen");
@@ -2867,6 +2889,7 @@ document.addEventListener("click", (e) => {
     if(op && !userNavigated && !splashDone) return showScreen("opening-screen");
     showScreen("auth-choice-screen");
   };
+
   document.addEventListener("click",(e)=>{
     const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
     if(!btn) return;
@@ -2885,6 +2908,7 @@ document.addEventListener("click", (e) => {
     const t = map[btn.id];
     if(t) requestAnimationFrame(()=>showScreen(t));
   }, true);
+
   document.addEventListener("submit",(e)=>{
     const f = e.target;
     if(!f || !f.id) return;
@@ -2899,15 +2923,18 @@ document.addEventListener("click", (e) => {
       setTimeout(()=>showScreen("worker-dashboard-screen"), 250);
     }
   }, true);
+
   const start = ()=>{
     syncGate();
-    if(!window.__mtsVerifiedRole && document.getElementById("opening-screen")){
+    if(!hasRole() && document.getElementById("opening-screen")){
       setTimeout(()=>{
         splashDone = true;
-        if(!window.__mtsVerifiedRole && !userNavigated) showScreen("auth-choice-screen");
+        if(!hasRole() && !userNavigated) showScreen("auth-choice-screen");
       }, 1800);
     }
   };
+
   if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
   else start();
+  setInterval(()=>{ if(!hasRole()) syncGate(); }, 400);
 })();
