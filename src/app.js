@@ -1945,20 +1945,7 @@ document.addEventListener("click", (e) => {
           ` : ""}
         </div>
       `).join("")}
-      <form class="mts-mw-form" id="mts-wd-add">
-        <b>Withdrawal Request Test / Log</b>
-        <div class="mts-mw-2">
-          <select name="worker">
-            ${workers.map(w => `<option value="${encodeURIComponent(JSON.stringify({id:w.id,name:w.name,phone:w.phone,bank:w.bank,ifsc:w.ifsc}))}">${w.name}</option>`).join("")}
-          </select>
-          <input name="amount" type="number" min="1" placeholder="Amount (₹)" required>
-        </div>
-        <div class="mts-mw-2">
-          <input name="bank" placeholder="Bank / Account (override)">
-          <input name="ifsc" placeholder="IFSC (override)">
-        </div>
-        <button class="mts-mw-btn" type="submit">+ Add Withdrawal Request</button>
-      </form>
+      
     `;
 
     box.querySelectorAll("[data-pay]").forEach(btn => btn.onclick = () => {
