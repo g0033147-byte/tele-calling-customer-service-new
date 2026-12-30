@@ -2088,3 +2088,168 @@ document.addEventListener("click", (e) => {
 
   setInterval(()=>{bindOwnerViewAll();mountWorkerWdForm();},900);
 })();
+
+// === MTS_FULL_SYNC_FIX_V3 ===
+(()=>{
+  const getDb=()=>window.db||window.firestore||null;
+
+  const readWithdrawals=()=>{
+    const out=[];
+    try{
+      for(const k of Object.keys(localStorage)){
+        if(!/wd|withdraw/i.test(k))continue;
+        const v=JSON.parse(localStorage.getItem(k)||"null");
+        if(Array.isArray(v))out.push(...v);
+      }
+    }catch{}
+    const seen=new Set();
+    return out.filter(x=>{
+      if(!x||typeof x!=="object")return false;
+      const id=String(x.id||x.docId||((x.workerName||x.name||"")+"|"+(x.amount||"")+"|"+(x.requestedAt||x.createdAt||"")));
+      if(seen.has(id))return false;
+      seen.add(id);
+      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
+    });
+  };
+
+  const syncWdCounts=(panel)=>{
+    if(!panel)return;
+    const rows=readWithdrawals();
+    const pending=rows.filter(r=>String(r.status||"pending").toLowerCase()==="pending").length;
+    panel.querySelectorAll("button").forEach(btn=>{
+      if(/^Withdrawals\s*\(/i.test((btn.textContent||"").trim())){
+        btn.textContent=`Withdrawals (${pending})`;
+      }
+    });
+    panel.querySelectorAll("*").forEach(el=>{
+      if(el.children.length===0 && /Pending:\s*\d+\s*[•|]\s*Total:\s*\d+/i.test(el.textContent||"")){
+        el.textContent=`Pending: ${pending} • Total: ${rows.length}`;
+      }
+    });
+  };
+
+  const markPaidWithUtr=async(row,utr)=>{
+    row.status="paid";
+    row.utr=utr;
+    row.paidAt=new Date().toISOString().slice(0,10);
+    try{
+      const cur=JSON.parse(localStorage.getItem("mts_withdrawals")||"[]");
+      const next=cur.map(x=>(x.id===row.id?{...x,...row}:x));
+      localStorage.setItem("mts_withdrawals",JSON.stringify(next));
+    }catch{}
+    try{
+      const db=getDb();
+      if(db && window.doc && window.updateDoc && row.docId){
+        await window.updateDoc(window.doc(db,"withdrawals",row.docId),{status:"paid",utr,paidAt:row.paidAt});
+      }
+    }catch{}
+  };
+
+  const renderWdBox=(panel,box)=>{
+    const rows=readWithdrawals();
+    box.innerHTML=rows.length
+      ? rows.map((r,i)=>{
+          const st=String(r.status||"pending").toLowerCase();
+          return `<div data-wd-i="${i}" style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.18);line-height:1.45;">
+            <b>${r.workerName||r.name||"Worker"}</b> • ₹${r.amount||0} • <b>${st.toUpperCase()}</b><br>
+            <span>Phone: ${r.phone||"-"}</span><br>
+            <span>Bank: ${r.bank||"-"} • IFSC: ${r.ifsc||"-"}</span><br>
+            <span>UTR: ${r.utr||"-"}</span>
+            ${st!=="paid"?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
+              <input data-utr-in="${i}" type="text" value="${r.utr||""}" placeholder="Enter UTR" style="padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:12px;">
+              <button type="button" class="mts-mw-btn ok" data-pay-i="${i}" style="padding:4px 10px;font-size:11px;">Mark Paid & Save UTR</button>
+            </div>`:""}
+          </div>`;
+        }).join("")
+      : `<div style="opacity:.75;">कोई withdrawal request नहीं मिली।</div>`;
+
+    box.querySelectorAll("[data-pay-i]").forEach(btn=>{
+      btn.onclick=async()=>{
+        const idx=Number(btn.getAttribute("data-pay-i"));
+        const row=rows[idx];
+        const inp=box.querySelector(`[data-utr-in="${idx}"]`);
+        const utr=(inp?.value||"").trim().toUpperCase();
+        if(!utr){alert("कृपया UTR डालें।");return;}
+        await markPaidWithUtr(row,utr);
+        syncWdCounts(panel);
+        renderWdBox(panel,box);
+      };
+    });
+  };
+
+  const enhanceOwnerPanel=()=>{
+    const panel=document.getElementById("mts-mw-panel");
+    if(!panel)return;
+    syncWdCounts(panel);
+
+    const viewBtn=panel.querySelector("#mts-wd-view-all")||document.getElementById("mts-wd-view-all");
+    if(viewBtn && !viewBtn.dataset.v3){
+      viewBtn.dataset.v3="1";
+      viewBtn.onclick=()=>{
+        let box=panel.querySelector("#mts-wd-all-box");
+        if(!box){
+          box=document.createElement("div");
+          box.id="mts-wd-all-box";
+          box.style.cssText="display:none;margin-top:8px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.95);border:1px solid rgba(148,163,184,0.3);font-size:12px;max-height:320px;overflow:auto;";
+          viewBtn.parentElement.appendChild(box);
+        }
+        const open=box.dataset.open==="1";
+        if(open){box.dataset.open="0";box.style.display="none";viewBtn.textContent="View All";return;}
+        renderWdBox(panel,box);
+        box.dataset.open="1";
+        box.style.display="block";
+        viewBtn.textContent="Hide";
+      };
+    }
+
+    // Worker cards: ensure Approve (if pending) + Remove (DB/local cleanup)
+    panel.querySelectorAll("button").forEach(btn=>{
+      const t=(btn.textContent||"").trim();
+      const card=btn.closest(".mts-mw-card,div");
+      if(!card||card.dataset.v3Actions)return;
+      if(t==="Suspend"||t==="Activate"){
+        card.dataset.v3Actions="1";
+        if(!card.querySelector("[data-v3-remove]")){
+          const rm=document.createElement("button");
+          rm.type="button";
+          rm.className="mts-mw-btn danger";
+          rm.setAttribute("data-v3-remove","1");
+          rm.textContent="Remove";
+          rm.style.cssText="margin-left:6px;";
+          rm.onclick=async()=>{
+            if(!confirm("क्या आप इस worker को हटाना चाहते हैं?"))return;
+            const uid=card.getAttribute("data-uid")||card.dataset.workerId||"";
+            try{
+              const db=getDb();
+              if(db && window.doc && window.deleteDoc && uid){
+                await window.deleteDoc(window.doc(db,"workers",uid));
+              }
+            }catch{}
+            card.remove();
+          };
+          btn.insertAdjacentElement("afterend",rm);
+        }
+      }
+    });
+  };
+
+  // Worker withdrawal submit: save local + Firestore (if available)
+  document.addEventListener("click",async(e)=>{
+    const btn=e.target.closest("#mts-w-submit");
+    if(!btn)return;
+    setTimeout(async()=>{
+      try{
+        const arr=JSON.parse(localStorage.getItem("mts_withdrawals")||"[]");
+        const top=arr[0];
+        const db=getDb();
+        if(top && !top.docId && db && window.collection && window.addDoc){
+          const ref=await window.addDoc(window.collection(db,"withdrawals"),{...top,createdAt:new Date().toISOString()});
+          top.docId=ref.id;
+          localStorage.setItem("mts_withdrawals",JSON.stringify(arr));
+        }
+      }catch{}
+    },120);
+  });
+
+  setInterval(enhanceOwnerPanel,700);
+})();
