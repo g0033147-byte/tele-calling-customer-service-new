@@ -2928,13 +2928,3 @@ document.addEventListener("click", (e) => {
   const iv = setInterval(applyGate, 200);
   window.addEventListener("beforeunload", ()=>clearInterval(iv));
 })();
-
-/* MTS_OPENING_FLASH_RESTORE_V1 */
-(()=>{
-  const op = document.getElementById("opening-screen");
-  if(op){
-    op.classList.remove("hidden");
-    op.classList.add("active");
-    op.style.removeProperty("display");
-  }
-})();
