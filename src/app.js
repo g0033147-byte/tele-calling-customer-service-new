@@ -210,8 +210,10 @@ $("worker-register-form")?.addEventListener("submit",async e=>{
 });
 
 async function enterDashboard(){
-  if(state.role==="owner"){go("owner-dashboard-screen");await refreshOwnerData();}
-  else{go("worker-dashboard-screen");await refreshWorkerData();}
+  if(!state.user||!state.role||!window.__mtsVerifiedRole){go("auth-choice-screen");return;}
+  if(state.role==="owner"&&window.__mtsVerifiedRole==="owner"){go("owner-dashboard-screen");await refreshOwnerData();}
+  else if(state.role==="worker"&&window.__mtsVerifiedRole==="worker"){go("worker-dashboard-screen");await refreshWorkerData();}
+  else{go("auth-choice-screen");}
 }
 onAuthStateChanged(auth,async user=>{
   if(!user){pendingAuthUser=null;pendingAuthProfile=null;return;}
