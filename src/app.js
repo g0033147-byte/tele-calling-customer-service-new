@@ -2327,3 +2327,34 @@ document.addEventListener("click", (e) => {
   window.addEventListener("storage",()=>setTimeout(syncPanelAuto,50));
   setInterval(syncPanelAuto,600);
 })();
+
+// === MTS_WD_DEDUP_FIX_V6 ===
+(()=>{
+  const syncSingleView = ()=>{
+    const panel = document.getElementById("mts-mw-panel");
+    if(!panel) return;
+
+    const box = panel.querySelector("#mts-wd-all-box");
+    const viewBtn = panel.querySelector("#mts-wd-view-all") || document.getElementById("mts-wd-view-all");
+    const isOpen = Boolean(box && box.dataset.open === "1" && box.style.display !== "none");
+
+    panel.querySelectorAll("div,article,section").forEach(el=>{
+      if(el === panel || el.contains(panel) || el.id === "mts-mw-panel") return;
+      if(box && (el === box || el.contains(box) || box.contains(el))) return;
+      if(viewBtn && (el === viewBtn || el.contains(viewBtn))) return;
+      if(el.querySelector && (el.querySelector("#mts-wd-view-all") || el.querySelector("#mts-wd-all-box"))) return;
+
+      const t = (el.textContent || "");
+      const hasAction = Boolean(el.querySelector("button,input"));
+      const isOuterCard = (
+        /UTR\s*\/\s*Txn\s*ID|Approve\s*&\s*Paid|Reject/i.test(t) ||
+        (/बैंक:|IFSC:/i.test(t) && /₹/.test(t) && hasAction && t.length < 700)
+      );
+      if(isOuterCard){
+        el.style.display = isOpen ? "none" : "";
+      }
+    });
+  };
+
+  setInterval(syncSingleView, 350);
+})();
