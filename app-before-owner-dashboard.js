@@ -25,9 +25,9 @@ import {
 
 const firebaseConfig = {
   apiKey: "AIzaSyAgNfCot_m-SfJelIk5zJWymyPi_2iquvc",
-  authDomain: "tele-calling-customer-service.firebaseapp.com",
-  projectId: "tele-calling-customer-service",
-  storageBucket: "tele-calling-customer-service.firebasestorage.app",
+  authDomain: "my-tele-calling-service.firebaseapp.com",
+  projectId: "my-tele-calling-service",
+  storageBucket: "my-tele-calling-service.firebasestorage.app",
   messagingSenderId: "940940314639",
   appId: "1:940940314639:web:b93ff7263bd3cdedb13b7a"
 };
