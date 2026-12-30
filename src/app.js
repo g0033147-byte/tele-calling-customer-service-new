@@ -2865,3 +2865,83 @@ document.addEventListener("click", (e) => {
   if(document.body) obs.observe(document.body, { childList:true, subtree:true });
   setInterval(enhanceModals, 800);
 })();
+
+// === MTS_WK_LOOP_FIX_V9 ===
+(()=>{
+  const ROOT_ID = "mts-wk-dash-v3";
+  const MODAL_ID = "mts-wk-modal-v3";
+  const STYLE_ID = "mts-wk-loop-css-v9";
+  let timer = 0;
+
+  const ensureCss = ()=>{
+    if(document.getElementById(STYLE_ID)) return;
+    const s = document.createElement("style");
+    s.id = STYLE_ID;
+    s.textContent = `
+      html, body { background:#071226 !important; }
+      body.mts-wk-lock:not(.mts-ow-active) > :not(#${ROOT_ID}):not(#${MODAL_ID}):not(script):not(style){
+        display:none !important;
+      }
+      #${ROOT_ID}{
+        display:block !important;
+        visibility:visible !important;
+        opacity:1 !important;
+        position:relative !important;
+        z-index:10 !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(s);
+  };
+
+  const isOwner = ()=>{
+    const mw = document.getElementById("mts-mw-panel");
+    if(mw && mw.offsetHeight > 40) return true;
+    const t = document.body ? (document.body.innerText || "") : "";
+    return /OWNER PROFILE|Manage Worker|Paid Amount|Approve & Paid/i.test(t);
+  };
+
+  const repairWorkerLoop = ()=>{
+    timer = 0;
+    if(!document.body) return;
+    ensureCss();
+
+    if(isOwner()){
+      document.body.classList.remove("mts-wk-lock");
+      return;
+    }
+
+    let root = document.getElementById(ROOT_ID);
+    if(!root){
+      root = document.createElement("div");
+      root.id = ROOT_ID;
+      document.body.prepend(root);
+    } else if(root.parentElement !== document.body){
+      document.body.prepend(root);
+    }
+
+    if(!root.innerHTML || !root.innerHTML.trim()){
+      try{
+        const snap = JSON.parse(localStorage.getItem("mts_wk_v3_cache") || "null");
+        if(snap && snap.html) root.innerHTML = snap.html;
+      }catch{}
+    }
+
+    root.style.setProperty("display", "block", "important");
+    root.style.setProperty("visibility", "visible", "important");
+    root.style.setProperty("opacity", "1", "important");
+    document.body.classList.add("mts-wk-lock", "mts-wk-active", "mts-wk-ready");
+  };
+
+  const kick = ()=>{
+    repairWorkerLoop();
+    if(!timer) timer = requestAnimationFrame(repairWorkerLoop);
+  };
+
+  ensureCss();
+  kick();
+  const obs = new MutationObserver(kick);
+  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:["style","class"] });
+  window.addEventListener("hashchange", kick);
+  window.addEventListener("popstate", kick);
+  setInterval(repairWorkerLoop, 500);
+})();
