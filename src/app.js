@@ -2819,3 +2819,41 @@ document.addEventListener("click", (e) => {
   setInterval(hideStaleDashboards, 300);
   document.addEventListener("DOMContentLoaded", hideStaleDashboards);
 })();
+
+// === MTS_AUTH_FIX_V15 ===
+(()=>{
+  const WK_ID = "mts-wk-dash-v3";
+  const isAuthScreen = ()=>{
+    const pw = document.querySelector("input[type='password']");
+    if(!pw) return false;
+    const r = pw.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  const syncView = ()=>{
+    if(!document.body) return;
+    const wk = document.getElementById(WK_ID);
+    if(isAuthScreen()){
+      if(wk) wk.style.setProperty("display","none","important");
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
+      for(const el of document.body.children){
+        if(el.id === WK_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") continue;
+        if(el.querySelector && el.querySelector("input[type='password']")){
+          el.style.removeProperty("display");
+        } else if(/OWNER PROFILE|Total Workers|Manage Worker/i.test(el.innerText || "")){
+          el.style.setProperty("display","none","important");
+        }
+      }
+    }
+  };
+  document.addEventListener("click", (e)=>{
+    const b = e.target && e.target.closest && e.target.closest("button,a");
+    if(!b) return;
+    const t = (b.textContent || "").toLowerCase();
+    if(/owner\s*login/.test(t)){
+      const wk = document.getElementById(WK_ID);
+      if(wk) wk.remove();
+      try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
+    }
+  }, true);
+  setInterval(syncView, 300);
+})();
