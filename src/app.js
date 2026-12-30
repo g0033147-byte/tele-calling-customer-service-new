@@ -2830,6 +2830,7 @@ document.addEventListener("click", (e) => {
 (()=>{
   const SCREENS = ["opening-screen","auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
   let userNavigated = false;
+  let splashDone = false;
   const showScreen = (targetId)=>{
     if(!document.body) return;
     SCREENS.forEach(id=>{
@@ -2840,11 +2841,17 @@ document.addEventListener("click", (e) => {
       el.classList.toggle("active", on);
       el.style.setProperty("display", on ? "block" : "none", "important");
       el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
+      if(id === "opening-screen" && on){
+        el.style.setProperty("position", "fixed", "important");
+        el.style.setProperty("inset", "0", "important");
+        el.style.setProperty("z-index", "99999", "important");
+      }
     });
     const wk = document.getElementById("mts-wk-dash-v3");
     if(wk){
       const onWk = targetId === "worker-dashboard-screen";
       wk.style.setProperty("display", onWk ? "block" : "none", "important");
+      wk.style.setProperty("pointer-events", onWk ? "auto" : "none", "important");
     }
   };
   const syncGate = ()=>{
@@ -2857,13 +2864,14 @@ document.addEventListener("click", (e) => {
     });
     if(activeAuth) return showScreen(activeAuth);
     const op = document.getElementById("opening-screen");
-    if(op && !userNavigated) return showScreen("opening-screen");
+    if(op && !userNavigated && !splashDone) return showScreen("opening-screen");
     showScreen("auth-choice-screen");
   };
   document.addEventListener("click",(e)=>{
     const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
     if(!btn) return;
     userNavigated = true;
+    splashDone = true;
     const map = {
       "show-owner-login-btn":"owner-login-screen",
       "show-worker-login-btn":"worker-login-screen",
@@ -2881,6 +2889,7 @@ document.addEventListener("click", (e) => {
     const f = e.target;
     if(!f || !f.id) return;
     userNavigated = true;
+    splashDone = true;
     const emailVal = (f.querySelector('input[type="email"],#owner-email,#worker-login-email')?.value || "").trim();
     if(f.id === "owner-login-form" && emailVal.includes("@")){
       window.__mtsVerifiedRole = "owner";
@@ -2894,6 +2903,7 @@ document.addEventListener("click", (e) => {
     syncGate();
     if(!window.__mtsVerifiedRole && document.getElementById("opening-screen")){
       setTimeout(()=>{
+        splashDone = true;
         if(!window.__mtsVerifiedRole && !userNavigated) showScreen("auth-choice-screen");
       }, 1800);
     }
