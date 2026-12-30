@@ -2358,3 +2358,39 @@ document.addEventListener("click", (e) => {
 
   setInterval(syncSingleView, 350);
 })();
+
+// === MTS_WD_DEDUP_FIX_V7 ===
+(()=>{
+  const syncSingleViewV7 = ()=>{
+    const panel = document.getElementById("mts-mw-panel");
+    if(!panel) return;
+
+    const box = panel.querySelector("#mts-wd-all-box");
+    const isOpen = Boolean(box && box.dataset.open === "1" && box.style.display !== "none");
+
+    panel.querySelectorAll("div,article,section").forEach(el=>{
+      if(el === panel || el.contains(panel) || el.id === "mts-mw-panel") return;
+      if(box && (el === box || el.contains(box) || box.contains(el))) return;
+      if(el.querySelector && (el.querySelector("#mts-wd-view-all") || el.querySelector("#mts-wd-all-box"))) return;
+
+      const t = (el.textContent || "");
+      const hasAction = Boolean(el.querySelector("button,input"));
+      const isOuterCard = (
+        /UTR\s*\/\s*Txn\s*ID|Approve\s*&\s*Paid|Reject/i.test(t) ||
+        (/बैंक:|IFSC:/i.test(t) && /₹/.test(t) && hasAction && t.length < 700)
+      );
+
+      if(isOuterCard){
+        if(isOpen){
+          el.dataset.mtsV7Hidden = "1";
+          el.style.setProperty("display", "none", "important");
+        } else if(el.dataset.mtsV7Hidden === "1"){
+          delete el.dataset.mtsV7Hidden;
+          el.style.removeProperty("display");
+        }
+      }
+    });
+  };
+
+  setInterval(syncSingleViewV7, 300);
+})();
