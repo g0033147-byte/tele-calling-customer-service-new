@@ -2820,46 +2820,11 @@ document.addEventListener("click", (e) => {
   document.addEventListener("DOMContentLoaded", hideStaleDashboards);
 })();
 
-// === MTS_AUTH_FIX_V15 ===
+
+
+// === MTS_AUTH_FIX_V18 ===
 (()=>{
   const WK_ID = "mts-wk-dash-v3";
-  const isAuthScreen = ()=>{
-    const pw = document.querySelector("input[type='password']");
-    if(!pw) return false;
-    const r = pw.getBoundingClientRect();
-    return r.width > 0 && r.height > 0;
-  };
-  const syncView = ()=>{
-    if(!document.body) return;
-    const wk = document.getElementById(WK_ID);
-    if(isAuthScreen()){
-      if(wk) wk.style.setProperty("display","none","important");
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
-      for(const el of document.body.children){
-        if(el.id === WK_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") continue;
-        if(el.querySelector && el.querySelector("input[type='password']")){
-          el.style.removeProperty("display");
-        } else if(/OWNER PROFILE|Total Workers|Manage Worker/i.test(el.innerText || "")){
-          el.style.setProperty("display","none","important");
-        }
-      }
-    }
-  };
-  document.addEventListener("click", (e)=>{
-    const b = e.target && e.target.closest && e.target.closest("button,a");
-    if(!b) return;
-    const t = (b.textContent || "").toLowerCase();
-    if(/owner\s*login/.test(t)){
-      const wk = document.getElementById(WK_ID);
-      if(wk) wk.remove();
-      try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
-    }
-  }, true);
-  setInterval(syncView, 300);
-})();
-
-// === MTS_AUTH_FIX_V17 ===
-(()=>{
   const SCREENS = [
     "auth-choice-screen",
     "owner-login-screen",
@@ -2869,13 +2834,22 @@ document.addEventListener("click", (e) => {
     "worker-dashboard-screen"
   ];
 
-  const hideAllScreensExcept = (activeId)=>{
+  const hasAuthSession = ()=>{
+    try{
+      const keys = Object.keys(localStorage || {});
+      return keys.some(k => k.startsWith("firebase:authUser:") && localStorage.getItem(k));
+    }catch{
+      return false;
+    }
+  };
+
+  const showOnlyScreen = (targetId)=>{
     SCREENS.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
-      if(id === activeId){
+      if(id === targetId){
         el.classList.remove("hidden");
-        el.style.removeProperty("display");
+        el.style.setProperty("display", "block", "important");
       } else {
         el.classList.add("hidden");
         el.style.setProperty("display", "none", "important");
@@ -2883,55 +2857,38 @@ document.addEventListener("click", (e) => {
     });
   };
 
-  const syncScreenGuard = ()=>{
-    if(!document.body) return;
-    const ownerLogin = document.getElementById("owner-login-screen");
-    const workerLogin = document.getElementById("worker-login-screen");
-    const ownerDash = document.getElementById("owner-dashboard-screen");
-    const workerDash = document.getElementById("worker-dashboard-screen");
-
-    const ownerLoginOpen = ownerLogin && !ownerLogin.classList.contains("hidden") && ownerLogin.offsetParent !== null;
-    const workerLoginOpen = workerLogin && !workerLogin.classList.contains("hidden") && workerLogin.offsetParent !== null;
-
-    if(ownerLoginOpen){
-      hideAllScreensExcept("owner-login-screen");
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk) wk.style.setProperty("display", "none", "important");
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-      return;
-    }
-
-    if(workerLoginOpen){
-      hideAllScreensExcept("worker-login-screen");
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk) wk.style.setProperty("display", "none", "important");
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-      return;
-    }
-
-    if(ownerDash && !ownerDash.classList.contains("hidden") && ownerDash.offsetParent !== null){
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk) wk.style.setProperty("display", "none", "important");
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
-    }
+  const purgeWorkerShell = ()=>{
+    const wk = document.getElementById(WK_ID);
+    if(wk) wk.remove();
+    const modal = document.getElementById("mts-wk-modal-v3");
+    if(modal) modal.remove();
+    document.body && document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
+    try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
   };
 
   document.addEventListener("click", (e)=>{
-    const btn = e.target && e.target.closest && e.target.closest("#show-owner-login-btn,#show-worker-login-btn,#owner-logout-btn,#worker-logout-btn");
+    const btn = e.target && e.target.closest && e.target.closest("#show-owner-login-btn,#show-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#owner-logout-btn,#worker-logout-btn");
     if(!btn) return;
     if(btn.id === "show-owner-login-btn"){
-      try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk) wk.remove();
-      setTimeout(()=>hideAllScreensExcept("owner-login-screen"), 0);
+      purgeWorkerShell();
+      showOnlyScreen("owner-login-screen");
     } else if(btn.id === "show-worker-login-btn"){
-      setTimeout(()=>hideAllScreensExcept("worker-login-screen"), 0);
+      purgeWorkerShell();
+      showOnlyScreen("worker-login-screen");
+    } else if(btn.id === "owner-login-back-btn" || btn.id === "worker-login-back-btn"){
+      purgeWorkerShell();
+      showOnlyScreen("auth-choice-screen");
     } else if(btn.id === "owner-logout-btn" || btn.id === "worker-logout-btn"){
-      try{ localStorage.removeItem("mts_wk_v3_cache"); localStorage.removeItem("mts_active_role_v10"); }catch{}
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk) wk.remove();
+      purgeWorkerShell();
     }
   }, true);
 
-  setInterval(syncScreenGuard, 250);
+  setInterval(()=>{
+    if(!document.body) return;
+    if(!hasAuthSession()){
+      const wk = document.getElementById(WK_ID);
+      if(wk) wk.remove();
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
+    }
+  }, 250);
 })();
