@@ -2945,3 +2945,62 @@ document.addEventListener("click", (e) => {
   window.addEventListener("popstate", kick);
   setInterval(repairWorkerLoop, 500);
 })();
+
+// === MTS_ROLE_SWITCH_FIX_V10 ===
+(()=>{
+  const ROOT_ID = "mts-wk-dash-v3";
+  const ROLE_KEY = "mts_active_role_v10";
+
+  const readRoleHint = ()=>{
+    const h = (location.hash || "") + " " + (location.search || "");
+    if(/worker/i.test(h)) return "worker";
+    if(/owner/i.test(h)) return "owner";
+    try{
+      const raw = JSON.stringify(localStorage);
+      if(/"role"\s*:\s*"worker"/i.test(raw)) return "worker";
+    }catch{}
+    return localStorage.getItem(ROLE_KEY) || "";
+  };
+
+  const hookLoginButtons = ()=>{
+    document.querySelectorAll("button,a,[role=button]").forEach(el=>{
+      if(el.dataset.mtsRoleHooked) return;
+      el.dataset.mtsRoleHooked = "1";
+      el.addEventListener("click", ()=>{
+        const t = (el.textContent || "").toLowerCase();
+        if(/worker.*login|login.*worker|worker/i.test(t) && !/manage worker/i.test(t)){
+          localStorage.setItem(ROLE_KEY, "worker");
+          document.body && document.body.classList.remove("mts-ow-active");
+        } else if(/owner.*login|login.*owner|owner/i.test(t)){
+          localStorage.setItem(ROLE_KEY, "owner");
+        } else if(/logout/i.test(t)){
+          localStorage.removeItem(ROLE_KEY);
+          document.body && document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+          const r = document.getElementById(ROOT_ID);
+          if(r) r.remove();
+        }
+      }, true);
+    });
+  };
+
+  const enforceRoleView = ()=>{
+    if(!document.body) return;
+    hookLoginButtons();
+    const txtBody = document.body.innerText || "";
+    const signingIn = /signing in/i.test(txtBody);
+    const role = readRoleHint();
+
+    if(signingIn && role === "worker"){
+      document.body.classList.remove("mts-ow-active");
+      document.body.classList.add("mts-wk-lock","mts-wk-active","mts-wk-ready");
+      Array.from(document.body.children).forEach(el=>{
+        if(el.id === ROOT_ID || el.id === "mts-wk-modal-v3" || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+        el.style.setProperty("display", "none", "important");
+      });
+    }
+  };
+
+  const obs = new MutationObserver(enforceRoleView);
+  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
+  setInterval(enforceRoleView, 400);
+})();
