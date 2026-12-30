@@ -2421,3 +2421,58 @@ document.addEventListener("click", (e) => {
 
   setInterval(lockTerminalRows, 300);
 })();
+
+// === MTS_WORKER_CLEAN_BLANK_V1 ===
+(()=>{
+  const isOwnerActive = ()=>{
+    const t = document.body ? (document.body.innerText || "") : "";
+    return /OWNER PROFILE|Manage Worker|Paid Amount/i.test(t);
+  };
+
+  const cleanWorkerShell = ()=>{
+    if(isOwnerActive()) return;
+
+    // 1. Remove full-screen blank/stuck overlays when no modal content is inside
+    document.querySelectorAll("div,section,main").forEach(el=>{
+      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if(!r || r.width < 260 || r.height < 320) return;
+      const cs = getComputedStyle(el);
+      const isOverlay = (cs.position === "fixed" || cs.position === "sticky") && parseFloat(cs.opacity || "1") > 0;
+      const txt = (el.innerText || "").trim();
+      const hasControls = el.querySelector("button,input,select,textarea,a[href]");
+      if(isOverlay && !txt && !hasControls){
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+
+    // 2. Hide legacy unstyled worker nav/dump blocks
+    const legacyMarks = [
+      "Submit Work", "Payment History", "Completed Work",
+      "No motivational videos published yet", "Need Help? Contact Support"
+    ];
+    document.querySelectorAll("div,section,nav,header").forEach(el=>{
+      if(el.closest("#mts-mw-panel") || el.dataset.mtsCleanKeep === "1") return;
+      const txt = (el.innerText || "").trim();
+      if(!txt || txt.length > 1800) return;
+      const hits = legacyMarks.filter(k => txt.includes(k)).length;
+      const hasBrokenImg = Array.from(el.querySelectorAll("img")).some(img => !img.complete || img.naturalWidth === 0);
+      if(hits >= 2 || (hasBrokenImg && /Worker profile photo/i.test(txt))){
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+
+    // 3. Collapse giant empty vertical spacer above AVAILABLE PROJECTS
+    const projBox = Array.from(document.querySelectorAll("div,section")).find(el =>
+      /AVAILABLE PROJECTS/i.test((el.innerText || "").slice(0, 80)) &&
+      (el.innerText || "").length < 500
+    );
+    if(projBox && projBox.parentElement){
+      const prev = projBox.previousElementSibling;
+      if(prev && prev.getBoundingClientRect().height > 180 && !(prev.innerText || "").trim()){
+        prev.style.setProperty("display", "none", "important");
+      }
+    }
+  };
+
+  setInterval(cleanWorkerShell, 350);
+})();
