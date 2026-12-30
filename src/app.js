@@ -3004,3 +3004,25 @@ document.addEventListener("click", (e) => {
   if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
   setInterval(enforceRoleView, 400);
 })();
+
+// === MTS_LOGIN_UNLOCK_V11 ===
+(()=>{
+  const unlockIfAuthScreen = ()=>{
+    if(!document.body) return;
+    const inputs = Array.from(document.querySelectorAll("input[type='email'], input[type='password']"));
+    const hasLoginForm = inputs.some(el => el.offsetParent !== null || /password|email/i.test(el.type || ""));
+    const txtBody = (document.body.innerText || "");
+    const onAuth = hasLoginForm || /sign in|log in|login|forgot password|register/i.test(txtBody) && !/WORKER PROFILE|OWNER PROFILE/i.test(txtBody);
+    if(onAuth){
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+      const r = document.getElementById("mts-wk-dash-v3");
+      if(r) r.style.setProperty("display", "none", "important");
+      Array.from(document.body.children).forEach(el=>{
+        if(el.id === "mts-wk-dash-v3" || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+        el.style.removeProperty("display");
+        el.style.removeProperty("visibility");
+      });
+    }
+  };
+  setInterval(unlockIfAuthScreen, 400);
+})();
