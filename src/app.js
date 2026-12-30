@@ -2476,3 +2476,243 @@ document.addEventListener("click", (e) => {
 
   setInterval(cleanWorkerShell, 350);
 })();
+
+// === MTS_WORKER_FULL_V3 ===
+(()=>{
+  const ROOT_ID = "mts-wk-dash-v3";
+  const MODAL_ID = "mts-wk-modal-v3";
+
+  const isOwnerView = ()=>{
+    const t = document.body ? (document.body.innerText || "") : "";
+    return /OWNER PROFILE|Manage Worker|Paid Amount/i.test(t);
+  };
+
+  const getStore = ()=>{
+    try { return JSON.parse(localStorage.getItem("mts_wk_v3_state") || "{}"); }
+    catch { return {}; }
+  };
+  const setStore = (s)=>{
+    try { localStorage.setItem("mts_wk_v3_state", JSON.stringify(s)); } catch {}
+  };
+
+  const readWithdrawals = ()=>{
+    const keys = Object.keys(localStorage).filter(k => /wd|withdraw/i.test(k));
+    const out = [];
+    for(const k of keys){
+      try{
+        const v = JSON.parse(localStorage.getItem(k) || "null");
+        const arr = Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
+        for(const item of arr){
+          if(item && (item.amount || item.amt)){
+            out.push({
+              id: item.id || item.docId || k,
+              amount: Number(item.amount ?? item.amt ?? 0) || 0,
+              status: String(item.status || "PENDING").toUpperCase(),
+              utr: item.utr || item.txnId || item.ref || "",
+              bank: item.bank || item.bankName || "",
+              ifsc: item.ifsc || "",
+              date: item.date || item.createdAt || ""
+            });
+          }
+        }
+      }catch{}
+    }
+    return out;
+  };
+
+  const computeEarnings = ()=>{
+    const st = getStore();
+    const wds = readWithdrawals();
+    const paidTotal = wds.filter(x => x.status === "PAID").reduce((a,b)=>a+b.amount, 0);
+    const pendingHold = wds.filter(x => x.status === "PENDING").reduce((a,b)=>a+b.amount, 0);
+    const totalEarning = Math.max(Number(st.totalEarning ?? 500) || 0, paidTotal + pendingHold);
+    const todayEarning = Number(st.todayEarning ?? 250) || 0;
+    const receivedAmount = paidTotal > 0 ? paidTotal : (Number(st.receivedAmount ?? 200) || 0);
+    const available = Math.max(0, totalEarning - receivedAmount - pendingHold);
+    return { todayEarning, totalEarning, receivedAmount, pendingHold, available, wds };
+  };
+
+  const openModal = (title, bodyHtml)=>{
+    let m = document.getElementById(MODAL_ID);
+    if(!m){
+      m = document.createElement("div");
+      m.id = MODAL_ID;
+      m.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:14px;";
+      document.body.appendChild(m);
+    }
+    m.innerHTML = `
+      <div style="width:100%;max-width:460px;max-height:84vh;overflow:auto;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:16px;font-family:system-ui,sans-serif;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong style="font-size:16px;">${title}</strong>
+          <button id="mts-wk-m-close" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:5px 10px;cursor:pointer;">Close</button>
+        </div>
+        <div>${bodyHtml}</div>
+      </div>`;
+    m.style.display = "flex";
+    m.querySelector("#mts-wk-m-close").onclick = ()=>{ m.style.display = "none"; };
+    m.onclick = (e)=>{ if(e.target === m) m.style.display = "none"; };
+  };
+
+  const openPanel = (key)=>{
+    const e = computeEarnings();
+    const st = getStore();
+    if(key === "received"){
+      const paidRows = e.wds.filter(x => x.status === "PAID");
+      const listHtml = paidRows.length ? paidRows.map(r=>`
+        <div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
+          <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:#4ade80;">PAID</span></div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">UTR: ${r.utr || "Pending sync"}</div>
+          <div style="font-size:11px;color:#94a3b8;">${r.date || ""}</div>
+        </div>`).join("") : `<div style="color:#94a3b8;font-size:13px;">कुल प्राप्त राशि: ₹${e.receivedAmount}. नया UTR भुगतान आते ही यहाँ दिखेगा।</div>`;
+      openModal("Received Amount", `<div style="margin-bottom:10px;font-size:14px;">Total Received: <b style="color:#4ade80;">₹${e.receivedAmount}</b></div>${listHtml}`);
+    } else if(key === "withdrawal"){
+      const histHtml = e.wds.length ? e.wds.map(r=>{
+        const badge = r.status === "PAID" ? "#4ade80" : (r.status === "REJECTED" ? "#f87171" : "#fbbf24");
+        const note = r.status === "REJECTED" ? "Balance Refunded" : (r.utr ? `UTR: ${r.utr}` : "Awaiting owner review");
+        return `<div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
+          <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:${badge};">${r.status}</span></div>
+          <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">${note}</div>
+        </div>`;
+      }).join("") : `<div style="color:#94a3b8;font-size:12px;">अभी कोई विड्रॉल रिक्वेस्ट नहीं है।</div>`;
+      openModal("Withdrawal", `
+        <div style="display:flex;gap:8px;margin-bottom:12px;font-size:12px;">
+          <div style="flex:1;background:#111827;padding:8px;border-radius:10px;">Available<br><b style="color:#38bdf8;">₹${e.available}</b></div>
+          <div style="flex:1;background:#111827;padding:8px;border-radius:10px;">Pending Hold<br><b style="color:#fbbf24;">₹${e.pendingHold}</b></div>
+        </div>
+        <div style="display:grid;gap:8px;margin-bottom:14px;">
+          <input id="mts-wd-amt" type="number" placeholder="Amount (₹)" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
+          <input id="mts-wd-bank" placeholder="Bank / UPI" value="${st.bank || ""}" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
+          <input id="mts-wd-ifsc" placeholder="IFSC Code" value="${st.ifsc || ""}" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
+          <button id="mts-wd-submit" style="padding:10px;border-radius:10px;border:0;background:#d97706;color:#fff;font-weight:600;cursor:pointer;">Submit Withdrawal</button>
+        </div>
+        <div style="font-size:13px;margin-bottom:6px;"><b>History</b></div>
+        ${histHtml}
+      `);
+      const btn = document.getElementById("mts-wd-submit");
+      if(btn) btn.onclick = ()=>{
+        const amt = Number(document.getElementById("mts-wd-amt").value || 0);
+        const bank = (document.getElementById("mts-wd-bank").value || "").trim();
+        const ifsc = (document.getElementById("mts-wd-ifsc").value || "").trim();
+        if(amt <= 0 || amt > e.available) return alert("Valid available amount डालें।");
+        const cur = JSON.parse(localStorage.getItem("mts_wk_wd_list") || "[]");
+        cur.unshift({ id:"wd_"+Date.now(), amount:amt, status:"PENDING", bank, ifsc, date:new Date().toLocaleString("en-IN") });
+        localStorage.setItem("mts_wk_wd_list", JSON.stringify(cur));
+        setStore({ ...st, bank, ifsc });
+        document.getElementById(MODAL_ID).style.display = "none";
+        renderWorkerDash();
+      };
+    } else if(key === "projects"){
+      openModal("My Projects", `<div style="font-size:13px;line-height:1.6;">• Telecalling KYC & SIP Follow-up — <b>Active</b><br>• वीडियो एडिटिंग कैसे सीखें (PDF Guide) — <b>₹199</b></div>`);
+    } else if(key === "offers"){
+      openModal("Company Offers", `<div style="font-size:13px;line-height:1.6;">• Daily 25 Verified Calls Bonus — <b>₹100</b><br>• Weekly Target Completion — <b>Extra Incentive</b></div>`);
+    } else if(key === "reports"){
+      openModal("My Reports", `<div style="font-size:13px;line-height:1.6;">Today Earning: <b>₹${e.todayEarning}</b><br>Total Earning: <b>₹${e.totalEarning}</b><br>Received Amount: <b>₹${e.receivedAmount}</b></div>`);
+    } else if(key === "videos"){
+      openModal("Motivational Videos", `<div style="font-size:13px;color:#cbd5e1;">ट्रेनिंग और मोटिवेशन वीडियो यहाँ दिखेंगे।</div>`);
+    } else if(key === "shopping"){
+      openModal("Shopping", `<div style="font-size:13px;color:#cbd5e1;">Digital Guides & Work Kits यहाँ उपलब्ध होंगे।</div>`);
+    } else if(key === "support"){
+      openModal("Support & Help", `<div style="font-size:13px;line-height:1.6;">Teleconnect Global Service Support<br>Email: support@teleconnectglobalservice.com</div>`);
+    }
+  };
+
+  const renderWorkerDash = ()=>{
+    if(isOwnerView()){
+      const old = document.getElementById(ROOT_ID);
+      if(old) old.remove();
+      return;
+    }
+
+    // Hide stale/blank/legacy blocks outside our clean worker root
+    document.querySelectorAll("body > div, body > section, body > main").forEach(el=>{
+      if(el.id === ROOT_ID || el.id === MODAL_ID) return;
+      const txt = (el.innerText || "").trim();
+      if(!txt || /Submit Work|Payment History|Completed Work|No motivational videos/i.test(txt)){
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+
+    const e = computeEarnings();
+    const st = getStore();
+    const name = (st.name || "WORKER NAME").toUpperCase();
+    let root = document.getElementById(ROOT_ID);
+    if(!root){
+      root = document.createElement("div");
+      root.id = ROOT_ID;
+      document.body.prepend(root);
+    }
+
+    root.style.cssText = "min-height:100vh;background:#071226;color:#f8fafc;padding:14px;font-family:system-ui,sans-serif;box-sizing:border-box;";
+    root.innerHTML = `
+      <div style="max-width:460px;margin:0 auto;display:grid;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;background:#0f1f3d;border:1px solid #1e3a5f;border-radius:16px;padding:14px;">
+          <div style="width:62px;height:62px;border-radius:14px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;overflow:hidden;">
+            ${st.photo ? `<img src="${st.photo}" style="width:100%;height:100%;object-fit:cover;">` : "MTS"}
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:800;font-size:15px;letter-spacing:.4px;">${name}</div>
+            <div style="font-size:11px;color:#94a3b8;">WORKER PROFILE</div>
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <label style="background:#1d4ed8;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Add Photos<input id="mts-wk-photo-in" type="file" accept="image/*" style="display:none;"></label>
+              <button id="mts-wk-photo-rm" style="background:#3f1d2e;color:#fda4af;border:0;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Remove</button>
+            </div>
+          </div>
+          <button id="mts-wk-logout" style="background:#2a1724;color:#f87171;border:1px solid #5c2b3a;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;">LOGOUT</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.todayEarning}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Today Earning</div>
+          </div>
+          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.totalEarning}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Total Earning</div>
+          </div>
+          <div data-wk-open="received" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.receivedAmount}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Received Amount</div>
+          </div>
+        </div>
+
+        <div style="background:#0f294a;border:1px solid #1e4976;border-radius:16px;padding:14px;">
+          <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#cbd5e1;margin-bottom:8px;">AVAILABLE PROJECTS</div>
+          <button data-wk-open="projects" style="width:100%;background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:8px;font-weight:700;text-align:left;margin-bottom:10px;cursor:pointer;">View All</button>
+          <div style="font-size:14px;font-weight:600;">वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button data-wk-open="projects" style="background:#1d4ed8;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Projects</button>
+          <button data-wk-open="offers" style="background:#0f766e;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Company Offers</button>
+          <button data-wk-open="reports" style="background:#6d28d9;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Reports</button>
+          <button data-wk-open="videos" style="background:#9a3412;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Motivational Videos</button>
+          <button data-wk-open="shopping" style="background:#1e40af;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Shopping</button>
+          <button data-wk-open="withdrawal" style="background:#d97706;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Withdrawal</button>
+        </div>
+
+        <button data-wk-open="support" style="width:100%;background:#115e59;color:#fff;border:0;border-radius:16px;padding:18px;font-size:15px;font-weight:700;cursor:pointer;">SUPPORT & HELP</button>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-wk-open]").forEach(el=>{
+      el.onclick = ()=>openPanel(el.getAttribute("data-wk-open"));
+    });
+    const photoIn = document.getElementById("mts-wk-photo-in");
+    if(photoIn) photoIn.onchange = (ev)=>{
+      const f = ev.target.files && ev.target.files[0];
+      if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); renderWorkerDash(); };
+      r.readAsDataURL(f);
+    };
+    const photoRm = document.getElementById("mts-wk-photo-rm");
+    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); renderWorkerDash(); };
+    const logoutBtn = document.getElementById("mts-wk-logout");
+    if(logoutBtn) logoutBtn.onclick = ()=>{
+      const b = Array.from(document.querySelectorAll("button")).find(x => /logout/i.test(x.textContent || "") && !x.closest("#"+ROOT_ID));
+      if(b) b.click(); else location.reload();
+    };
+  };
+
+  setInterval(renderWorkerDash, 600);
+})();
