@@ -2822,9 +2822,9 @@ document.addEventListener("click", (e) => {
 
 
 
-// === MTS_AUTH_FIX_V18 ===
+
+// === MTS_AUTH_FIX_V19 ===
 (()=>{
-  const WK_ID = "mts-wk-dash-v3";
   const SCREENS = [
     "auth-choice-screen",
     "owner-login-screen",
@@ -2833,62 +2833,45 @@ document.addEventListener("click", (e) => {
     "owner-dashboard-screen",
     "worker-dashboard-screen"
   ];
+  let busy = false;
 
-  const hasAuthSession = ()=>{
+  const paintScreen = (targetId)=>{
+    if(!document.body || busy) return;
+    busy = true;
     try{
-      const keys = Object.keys(localStorage || {});
-      return keys.some(k => k.startsWith("firebase:authUser:") && localStorage.getItem(k));
-    }catch{
-      return false;
-    }
-  };
-
-  const showOnlyScreen = (targetId)=>{
-    SCREENS.forEach(id=>{
-      const el = document.getElementById(id);
-      if(!el) return;
-      if(id === targetId){
-        el.classList.remove("hidden");
-        el.style.setProperty("display", "block", "important");
-      } else {
-        el.classList.add("hidden");
-        el.style.setProperty("display", "none", "important");
+      SCREENS.forEach(id=>{
+        const el = document.getElementById(id);
+        if(!el) return;
+        const on = id === targetId;
+        el.classList.toggle("hidden", !on);
+        el.style.setProperty("display", on ? "block" : "none", "important");
+        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
+      });
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk && targetId !== "worker-dashboard-screen"){
+        wk.style.setProperty("display", "none", "important");
       }
-    });
-  };
-
-  const purgeWorkerShell = ()=>{
-    const wk = document.getElementById(WK_ID);
-    if(wk) wk.remove();
-    const modal = document.getElementById("mts-wk-modal-v3");
-    if(modal) modal.remove();
-    document.body && document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
-    try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
+    } finally {
+      setTimeout(()=>{ busy = false; }, 120);
+    }
   };
 
   document.addEventListener("click", (e)=>{
-    const btn = e.target && e.target.closest && e.target.closest("#show-owner-login-btn,#show-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#owner-logout-btn,#worker-logout-btn");
+    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn");
     if(!btn) return;
-    if(btn.id === "show-owner-login-btn"){
-      purgeWorkerShell();
-      showOnlyScreen("owner-login-screen");
-    } else if(btn.id === "show-worker-login-btn"){
-      purgeWorkerShell();
-      showOnlyScreen("worker-login-screen");
-    } else if(btn.id === "owner-login-back-btn" || btn.id === "worker-login-back-btn"){
-      purgeWorkerShell();
-      showOnlyScreen("auth-choice-screen");
-    } else if(btn.id === "owner-logout-btn" || btn.id === "worker-logout-btn"){
-      purgeWorkerShell();
-    }
+    const map = {
+      "show-owner-login-btn": "owner-login-screen",
+      "show-worker-login-btn": "worker-login-screen",
+      "owner-login-back-btn": "auth-choice-screen",
+      "worker-login-back-btn": "auth-choice-screen"
+    };
+    requestAnimationFrame(()=>paintScreen(map[btn.id]));
   }, true);
 
-  setInterval(()=>{
-    if(!document.body) return;
-    if(!hasAuthSession()){
-      const wk = document.getElementById(WK_ID);
-      if(wk) wk.remove();
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
-    }
-  }, 250);
+  document.addEventListener("submit", (e)=>{
+    const f = e.target;
+    if(!f) return;
+    if(f.id === "owner-login-form") paintScreen("owner-login-screen");
+    if(f.id === "worker-login-form") paintScreen("worker-login-screen");
+  }, true);
 })();
