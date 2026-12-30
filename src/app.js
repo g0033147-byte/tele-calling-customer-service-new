@@ -1767,7 +1767,6 @@ document.addEventListener("click", (e) => {
       </div>
       <div class="mts-mw-tabs">
         <button class="mts-mw-tab ${state.tab==="all"?"active":""}" data-t="all">All (${counts.all})</button>
-        <button class="mts-mw-tab ${state.tab==="pending"?"active":""}" data-t="pending">Requests (${counts.pending})</button>
         <button class="mts-mw-tab ${state.tab==="approved"?"active":""}" data-t="approved">Active (${counts.approved})</button>
         <button class="mts-mw-tab ${state.tab==="suspended"?"active":""}" data-t="suspended">Suspended (${counts.suspended})</button>
       </div>
@@ -1791,23 +1790,6 @@ document.addEventListener("click", (e) => {
         `).join("") : "<div class=mts-mw-card><div class=mts-mw-sub>कोई Worker नहीं मिला।</div></div>"}
       </div>
       <form class="mts-mw-form" id="mts-mw-add">
-        <b>नया Worker जोड़ें / Request दर्ज करें</b>
-        <div class="mts-mw-2">
-          <input name="name" placeholder="Worker का नाम" required>
-          <input name="phone" placeholder="मोबाइल नंबर" required>
-        </div>
-        <div class="mts-mw-2">
-          <input name="email" type="email" placeholder="ईमेल">
-          <select name="status">
-            <option value="pending">Pending Request</option>
-            <option value="approved">Approved (Active)</option>
-          </select>
-        </div>
-        <div class="mts-mw-2">
-          <input name="bank" placeholder="बैंक / खाता नंबर">
-          <input name="ifsc" placeholder="IFSC कोड">
-        </div>
-        <button class="mts-mw-btn ok" type="submit">+ Add Worker</button>
       </form>
     `;
 
