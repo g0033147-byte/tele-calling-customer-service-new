@@ -2828,50 +2828,89 @@ document.addEventListener("click", (e) => {
 
 // === MTS_AUTH_FIX_CLEAN ===
 (()=>{
-  const SCREENS = ["opening-screen","auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  const SCREENS = [
+    "opening-screen",
+    "auth-choice-screen",
+    "owner-login-screen",
+    "worker-login-screen",
+    "worker-register-screen",
+    "owner-dashboard-screen",
+    "worker-dashboard-screen"
+  ];
   const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
+  const AUTH_IDS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen"];
+  const LOCK_STYLE_ID = "mts-clean-gate-css";
+
+  let splashActive = true;
   let userNavigated = false;
-  let splashDone = false;
+  let timerStarted = false;
 
   const hasRole = ()=> (window.__mtsVerifiedRole === "owner" || window.__mtsVerifiedRole === "worker");
 
-  const applyModeClass = (screenId)=>{
-    const b = document.body;
-    if(!b) return;
-    const isAuth = screenId === "opening-screen" || screenId === "auth-choice-screen" || screenId === "owner-login-screen" || screenId === "worker-login-screen" || screenId === "worker-register-screen";
-    b.classList.toggle("mts-auth-mode", isAuth && !hasRole());
-    b.dataset.mtsScreen = screenId;
+  const ensureGateStyle = ()=>{
+    if(document.getElementById(LOCK_STYLE_ID)) return;
+    const st = document.createElement("style");
+    st.id = LOCK_STYLE_ID;
+    st.textContent = `
+      body.mts-splash-lock #owner-dashboard-screen,
+      body.mts-splash-lock #worker-dashboard-screen,
+      body.mts-splash-lock #mts-wk-dash-v3,
+      body.mts-auth-mode #owner-dashboard-screen,
+      body.mts-auth-mode #worker-dashboard-screen,
+      body.mts-auth-mode #mts-wk-dash-v3 {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+      body.mts-splash-lock #opening-screen {
+        display: flex !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 2147483647 !important;
+        background: #070b14 !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
   };
 
   const showScreen = (targetId)=>{
     if(!document.body) return;
-    applyModeClass(targetId);
+    ensureGateStyle();
+
+    const role = window.__mtsVerifiedRole || "";
+    const isSplash = targetId === "opening-screen" && splashActive && !role;
+    const isAuth = AUTH_IDS.includes(targetId) && !role;
+
+    document.body.classList.toggle("mts-splash-lock", isSplash);
+    document.body.classList.toggle("mts-auth-mode", !isSplash && isAuth);
+    document.body.dataset.mtsScreen = targetId;
+
     SCREENS.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
       const on = id === targetId;
       el.classList.toggle("hidden", !on);
       el.classList.toggle("active", on);
-      el.style.setProperty("display", on ? "block" : "none", "important");
-      el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
       if(id === "opening-screen"){
-        if(on){
-          el.style.setProperty("position", "fixed", "important");
-          el.style.setProperty("inset", "0", "important");
-          el.style.setProperty("z-index", "999999", "important");
-        }else{
-          el.style.removeProperty("position");
-          el.style.removeProperty("inset");
-          el.style.removeProperty("z-index");
-        }
+        el.style.setProperty("display", on ? "flex" : "none", "important");
+        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
+      } else {
+        el.style.setProperty("display", on ? "block" : "none", "important");
+        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
       }
     });
+
     DASH_IDS.forEach(id=>{
       const el = document.getElementById(id);
       if(!el) return;
       const allow = (id === "owner-dashboard-screen" && targetId === "owner-dashboard-screen") ||
                     ((id === "worker-dashboard-screen" || id === "mts-wk-dash-v3") && targetId === "worker-dashboard-screen");
       el.style.setProperty("display", allow ? "block" : "none", "important");
+      el.style.setProperty("visibility", allow ? "visible" : "hidden", "important");
       el.style.setProperty("pointer-events", allow ? "auto" : "none", "important");
     });
   };
@@ -2880,21 +2919,21 @@ document.addEventListener("click", (e) => {
     const role = window.__mtsVerifiedRole || "";
     if(role === "owner") return showScreen("owner-dashboard-screen");
     if(role === "worker") return showScreen("worker-dashboard-screen");
+    if(splashActive && !userNavigated && document.getElementById("opening-screen")){
+      return showScreen("opening-screen");
+    }
     const activeAuth = ["owner-login-screen","worker-login-screen","worker-register-screen"].find(id=>{
       const el = document.getElementById(id);
-      return el && !el.classList.contains("hidden");
+      return el && !el.classList.contains("hidden") && el.dataset.mtsUserOpen === "1";
     });
-    if(activeAuth) return showScreen(activeAuth);
-    const op = document.getElementById("opening-screen");
-    if(op && !userNavigated && !splashDone) return showScreen("opening-screen");
-    showScreen("auth-choice-screen");
+    showScreen(activeAuth || "auth-choice-screen");
   };
 
   document.addEventListener("click",(e)=>{
     const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
     if(!btn) return;
     userNavigated = true;
-    splashDone = true;
+    splashActive = false;
     const map = {
       "show-owner-login-btn":"owner-login-screen",
       "show-worker-login-btn":"worker-login-screen",
@@ -2906,14 +2945,18 @@ document.addEventListener("click", (e) => {
       "pending-back-to-login-btn":"worker-login-screen"
     };
     const t = map[btn.id];
-    if(t) requestAnimationFrame(()=>showScreen(t));
+    if(t){
+      const el = document.getElementById(t);
+      if(el) el.dataset.mtsUserOpen = "1";
+      requestAnimationFrame(()=>showScreen(t));
+    }
   }, true);
 
   document.addEventListener("submit",(e)=>{
     const f = e.target;
     if(!f || !f.id) return;
     userNavigated = true;
-    splashDone = true;
+    splashActive = false;
     const emailVal = (f.querySelector('input[type="email"],#owner-email,#worker-login-email')?.value || "").trim();
     if(f.id === "owner-login-form" && emailVal.includes("@")){
       window.__mtsVerifiedRole = "owner";
@@ -2926,15 +2969,20 @@ document.addEventListener("click", (e) => {
 
   const start = ()=>{
     syncGate();
-    if(!hasRole() && document.getElementById("opening-screen")){
-      setTimeout(()=>{
-        splashDone = true;
-        if(!hasRole() && !userNavigated) showScreen("auth-choice-screen");
-      }, 1800);
-    }
+    if(timerStarted || hasRole()) return;
+    timerStarted = true;
+    setTimeout(()=>{
+      splashActive = false;
+      if(!hasRole() && !userNavigated){
+        showScreen("auth-choice-screen");
+      }
+    }, 1800);
   };
 
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
-  else start();
-  setInterval(()=>{ if(!hasRole()) syncGate(); }, 400);
+  if(document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
+  window.addEventListener("load", ()=>{ if(splashActive && !hasRole()) showScreen("opening-screen"); }, { once: true });
 })();
