@@ -10,6 +10,19 @@ import {
 } from "firebase/firestore";
 
 const OWNER_UID = "SqrLtlNC73S1pMo6m2Mn3HrqvvH2";
+function verifyRole(user, profile, expectedRole = null) {
+  if (!user || !profile) return null;
+  const isOwner = user.uid === OWNER_UID && profile.role === "owner";
+  const isWorker =
+    user.uid !== OWNER_UID &&
+    profile.role === "worker" &&
+    profile.status === "active" &&
+    profile.approvalStatus === "approved";
+  const actualRole = isOwner ? "owner" : isWorker ? "worker" : null;
+  if (!actualRole) return null;
+  if (expectedRole && actualRole !== expectedRole) return null;
+  return actualRole;
+}
 const $ = (id) => document.getElementById(id);
 const state = {
   user: null, profile: null, role: null, workers: [], projects: [],
@@ -47,12 +60,14 @@ function fail(error) {
   toast(message, true);
 }
 function go(screen) {
+  if (screen === "opening-screen" && window.__mtsOpeningDismissed) screen = "owner-login-screen";
   document.querySelectorAll(".screen").forEach(x => { x.classList.add("hidden"); x.classList.remove("active"); });
   $(screen)?.classList.remove("hidden");
-  $(screen)?.classList.add("active");$(screen)?.style?.removeProperty("display");
+  $(screen)?.classList.add("active");
   window.scrollTo?.(0,0);
 }
-function openOwnerSection(id) {
+function openOwnerSection(id){
+  
   document.querySelectorAll("#owner-dashboard-screen .dashboard-section").forEach(x => {
     x.classList.toggle("hidden", x.id !== id);
     x.classList.toggle("active", x.id === id);
@@ -110,31 +125,12 @@ let pendingAuthUser = null;
 let pendingAuthProfile = null;
 
 function routeAfterOpening() {
-  if (pendingAuthUser && pendingAuthProfile) {
-    if (pendingAuthProfile.role === "owner" && pendingAuthUser.uid === OWNER_UID) {
-      state.user = pendingAuthUser;
-      state.profile = pendingAuthProfile;
-      state.role = "owner";
-      /* explicit login required */
-      return;
-    }
-    if (pendingAuthProfile.role === "worker" && pendingAuthProfile.status === "active" && pendingAuthProfile.approvalStatus === "approved") {
-      state.user = pendingAuthUser;
-      state.profile = pendingAuthProfile;
-      state.role = "worker";
-      enterDashboard().catch(fail);
-      return;
-    }
-  }
-  go("auth-choice-screen");
+  pendingAuthUser = null;
+  pendingAuthProfile = null;
+  go("owner-login-screen");
 }
 
-setTimeout(() => {
-  openingTimerDone = true;
-  if (!$("opening-screen")?.classList.contains("hidden")) {
-    routeAfterOpening();
-  }
-}, 3000);
+
 $("show-owner-login-btn")?.addEventListener("click", () => go("owner-login-screen"));
 $("show-worker-login-btn")?.addEventListener("click", () => go("worker-login-screen"));
 $("show-worker-register-btn")?.addEventListener("click", () => go("worker-register-screen"));
@@ -160,17 +156,14 @@ async function login(formId,emailId,passwordId,expectedRole,messageId) {
   try {
     const cred=await signInWithEmailAndPassword(auth,value(emailId),value(passwordId));
     const profile=await userDoc(cred.user.uid);
-    if (!profile || profile.role!==expectedRole || (expectedRole==="owner" && cred.user.uid!==OWNER_UID)) {
+    const verifiedRole = verifyRole(cred.user, profile, expectedRole);
+    if (!verifiedRole) {
       await signOut(auth);
       throw new Error(expectedRole==="owner"
-        ? "Owner access is not configured for this account. Ask the project owner to set role=owner securely."
-        : "Worker profile not found. Please register first.");
+        ? "Owner access is not configured for this account."
+        : "This account is not authorized for Worker login.");
     }
-    if (expectedRole==="worker" && (profile.status!=="active" || profile.approvalStatus!=="approved")) {
-      await signOut(auth);
-      throw new Error("Your account is waiting for Owner approval or is inactive.");
-    }
-    state.user=cred.user; state.profile=profile; state.role=expectedRole;
+    state.user=cred.user; state.profile=profile; state.role=verifiedRole; document.body.dataset.role=verifiedRole; document.body.dataset.userRole=verifiedRole;
     await enterDashboard();
   } catch(e) { msg(messageId,e.message,true); }
   finally { loading(false); }
@@ -209,26 +202,53 @@ $("worker-register-form")?.addEventListener("submit",async e=>{
   finally{loading(false);}
 });
 
-async function enterDashboard(){
-  if(!state.user||!state.role||!window.__mtsVerifiedRole){go("auth-choice-screen");return;}
-  if(state.role==="owner"&&window.__mtsVerifiedRole==="owner"){go("owner-dashboard-screen");await refreshOwnerData();}
-  else if(state.role==="worker"&&window.__mtsVerifiedRole==="worker"){go("worker-dashboard-screen");await refreshWorkerData();}
-  else{go("auth-choice-screen");}
-}
-onAuthStateChanged(auth,async user=>{
-  if(!user){pendingAuthUser=null;pendingAuthProfile=null;return;}
-  try{
-    const profile=await userDoc(user.uid);
-    if(!profile)return;
-    if((profile.role==="owner" && user.uid===OWNER_UID) || (profile.role==="worker" && profile.status==="active" && profile.approvalStatus==="approved")){
-      pendingAuthUser=user;pendingAuthProfile=profile;
-      /* Auto-login disabled for security: require explicit login */
+onAuthStateChanged(auth, async user => {
+  if (!user) {
+    pendingAuthUser = null;
+    pendingAuthProfile = null;
+    return;
+  }
+  try {
+    const profile = await userDoc(user.uid);
+    if (!profile || !verifyRole(user, profile)) {
+      pendingAuthUser = null;
+      pendingAuthProfile = null;
     }
-  }catch(e){console.error(e);}
+  } catch (e) {
+    console.error(e);
+  }
 });
-async function logout(){const prevRole=state.role;await signOut(auth);state.user=null;state.profile=null;state.role=null;window.__mtsVerifiedRole="";go(prevRole==="owner"?"owner-login-screen":"worker-login-screen");}
-$("owner-logout-btn")?.addEventListener("click",logout);
-$("worker-logout-btn")?.addEventListener("click",logout);
+let __mtsLoggingOut = false;
+async function logout(e) {
+  if (e && typeof e.preventDefault === "function") e.preventDefault();
+  if (__mtsLoggingOut) return;
+  __mtsLoggingOut = true;
+  const prevRole = state.role || (document.getElementById("owner-dashboard-screen")?.classList.contains("active") ? "owner" : "worker");
+  try {
+    if (typeof pendingAuthUser !== "undefined") pendingAuthUser = null;
+    if (typeof pendingAuthProfile !== "undefined") pendingAuthProfile = null;
+  } catch (_) {}
+  try {
+    await Promise.race([signOut(auth), new Promise(r => setTimeout(r, 2500))]);
+  } catch (err) {
+    console.error(err);
+  }
+  state.user = null;
+  state.profile = null;
+  state.role = null;
+  document.body.dataset.role = "";
+  document.body.dataset.userRole = "";
+  document.body.classList.remove("mts-owner-only", "mts-worker-active");
+  try { sessionStorage.clear(); } catch (_) {}
+  document.getElementById("owner-nav-menu")?.classList.add("hidden");
+  document.getElementById("worker-nav-menu")?.classList.add("hidden");
+  go(prevRole === "owner" ? "owner-login-screen" : "worker-login-screen");
+  setTimeout(() => { __mtsLoggingOut = false; }, 500);
+}
+window.logout = logout;
+["owner-logout-btn", "worker-logout-btn", "mts-quick-owner-logout", "mts-quick-worker-logout"].forEach(id => {
+  document.getElementById(id)?.addEventListener("click", logout);
+});
 
 $("owner-menu-toggle-btn")?.addEventListener("click",()=>{
   const open=$("owner-nav-menu")?.classList.contains("hidden");show("owner-nav-menu",open);$("owner-menu-toggle-btn").setAttribute("aria-expanded",String(open));
@@ -250,7 +270,8 @@ async function refreshOwnerData(){
   state.workers=users.filter(x=>x.role==="worker");
   state.projects=projects.filter(x=>!x.deleted);
   state.reports=reports;state.payments=payments;state.withdrawals=withdrawals;
-  state.trainings=training;state.videos=videos;state.notifications=notifications;state.support=support;
+  state.trainings=training;state.videos=videos.filter(x=>x.status!=="deleted");
+  renderOwnerMotivationalVideos(videos);state.notifications=notifications;state.support=support;
   const approved=reports.filter(x=>x.status==="approved");
   const totalEarn=approved.reduce((a,x)=>a+Number(x.earnedAmount||0),0);
   const paid=payments.filter(x=>x.status!=="void").reduce((a,x)=>a+Number(x.amount||0),0);
@@ -278,8 +299,29 @@ function renderOwnerLists(){
   renderRows("owner-withdrawals-tbody",state.withdrawals,x=>`<td>${dateText(x.createdAt)}</td><td>${safe(x.workerName||x.workerId)}</td><td>${money(x.amount)}</td><td>${safe(x.method)} ${safe(x.upiId||x.bankIfsc||"")}</td><td>${statusTag(x.status)}</td><td><button data-withdrawal="${x.id}">Process</button></td>`,"owner-withdrawals-empty");
   renderRows("owner-support-tbody",state.support,x=>`<td>${dateText(x.createdAt)}</td><td>${safe(x.workerName||x.workerId)}</td><td>${safe(x.subject)}</td><td>${statusTag(x.status)}</td><td><button data-support="${x.id}">Reply</button></td>`,"owner-support-empty");
   renderCards("owner-training-list",state.trainings,x=>`${safe(x.title)} — ${safe(x.description)} ${statusTag(x.status)}`,"owner-training-empty");
-  renderCards("owner-videos-list",state.videos,x=>`${safe(x.title)} ${safe(x.caption)} ${statusTag(x.status)}`,"owner-videos-empty");
+  renderOwnerVideos();
 }
+
+function toVideoEmbed(url = "") {
+  const m = String(url).match(/(?:youtu\.be\/|v=|shorts\/)([A-Za-z0-9_-]{6,})/);
+  return m ? "https://www.youtube.com/embed/" + m[1] : "";
+}
+function renderOwnerVideos() {
+  const box = $("owner-videos-list");
+  if (!box) return;
+  const list = state.videos || [];
+  show("owner-videos-empty", list.length === 0);
+  if (!list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = list.map(v => {
+    const embed = toVideoEmbed(v.url || "");
+    const nextStatus = v.status === "published" ? "unpublished" : "published";
+    const media = embed
+      ? `<iframe src="${embed}" style="width:100%;aspect-ratio:16/9;border:0;border-radius:8px;" allowfullscreen loading="lazy"></iframe>`
+      : (v.url ? `<a href="${safe(v.url)}" target="_blank" rel="noopener">Open Video</a>` : "");
+    return `<article class="list-card"><strong>${safe(v.title || "Untitled")}</strong><p>${safe(v.caption || "")}</p><div>${media}</div><div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${statusTag(v.status || "published")}<button type="button" data-edit-video="${v.id}">Edit</button><button type="button" data-toggle-video="${v.id}" data-next-status="${nextStatus}">${v.status === "published" ? "Hide" : "Publish"}</button><button type="button" data-delete-video="${v.id}">Delete</button></div></article>`;
+  }).join("");
+}
+
 function renderCards(id,list,html,empty){const el=$(id);if(!el)return;el.innerHTML=list.map(x=>`<article class="list-card">${html(x)}</article>`).join("");show(empty,!list.length);}
 function populateOwnerSelects(){
   optionList("owner-project-assign-workers-select",state.workers.filter(w=>w.status==="active"),w=>`${w.fullName} (${w.workerId||w.email})`);
@@ -478,2469 +520,1372 @@ if($("work-date-input"))$("work-date-input").value=today();
 if($("owner-withdrawal-pay-date-input"))$("owner-withdrawal-pay-date-input").value=today();
 go("opening-screen");
 
-// === MTS_SHOPPING_STORE_PATCH ===
-(function initMtsShoppingPatch() {
-  const attach = () => {
-    const panel = document.getElementById("mts-owner-active-panel");
-    const btn = document.querySelector('[data-mts-section="shopping"]');
-    if (!panel || !btn || btn.dataset.mtsShopBound) return;
-    btn.dataset.mtsShopBound = "1";
+// MTS_VIDEO_SECTION_V1
+function toEmbedUrl(u=''){const m=String(u).match(/(?:youtu\.be\/|v=|shorts\/)([A-Za-z0-9_-]{6,})/);return m?`https://www.youtube.com/embed/${m[1]}`:u;}
+function ensureOwnerVideoSection(){return;}
+function renderOwnerMotivationalVideos(){return;}
 
-    const renderShop = () => {
-      panel.style.display = "block";
-      const items = Array.isArray(window.__mtsShopItems) ? window.__mtsShopItems : [];
-      const rows = items.length
-        ? items.map(it => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);">
-            <strong>${it.title}</strong> — ₹${it.price || 0}
-            <div style="font-size:12px;color:#94a3b8;">${it.source || "Meesho / Store"}</div>
-          </div>`).join("")
-        : "<div>अभी Shopping में कोई आइटम नहीं है। नीचे से इयरबड्स या अन्य प्रोडक्ट जोड़ें।</div>";
-      panel.innerHTML = `
-        <strong>Shopping</strong>
-        <div style="margin-top:8px;">${rows}</div>
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-          <input id="mts-shop-title" placeholder="प्रोडक्ट नाम (जैसे Earbuds)" style="flex:1;min-width:150px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-          <input id="mts-shop-price" type="number" placeholder="₹ दाम" style="width:90px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-          <button id="mts-add-shop-btn" type="button" class="mts-svc-btn mts-svc-amber" style="padding:8px 12px;">Add</button>
-        </div>`;
-      document.getElementById("mts-add-shop-btn")?.addEventListener("click", () => {
-        const title = document.getElementById("mts-shop-title")?.value?.trim();
-        const price = Number(document.getElementById("mts-shop-price")?.value || 0);
-        if (!title) return;
-        const safeTitle = title.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-        window.__mtsShopItems = [...items, { id: "shop-" + Date.now(), title: safeTitle, price, source: "Meesho / Store" }];
-        renderShop();
-      });
-    };
 
-    btn.addEventListener("click", () => setTimeout(renderShop, 50));
-  };
-  setInterval(attach, 1000);
-})();
+// MTS_OWNER_SHELL_V2
+function mtsAmt(obj) {
+  return Number(obj?.earnedAmount ?? obj?.amount ?? obj?.earning ?? 0) || 0;
+}
+function mtsINR(n) {
+  return "₹" + Number(n || 0).toLocaleString("en-IN");
+}
+function mtsSyncOwnerUI() {
+  const dash = document.getElementById("owner-dashboard-screen");
+  if (!dash || dash.classList.contains("hidden")) return;
 
-// === MTS_OPENING_FALLBACK ===
-setTimeout(() => {
-  const op = document.getElementById("opening-screen");
-  const isVisible = op && !op.classList.contains("hidden") && getComputedStyle(op).display !== "none";
-  if (isVisible && typeof go === "function" && !window.__mtsManualLoginDone) {
-    go("auth-choice-screen");
-  }
-}, 2500);
-
-// === MTS_INNER_SHOPPING_GUARD ===
-document.addEventListener("click", (e) => {
-  const btn = e.target.closest?.('[data-mts-section="shopping"]');
-  if (!btn) return;
-  setTimeout(() => {
-    const panel = document.getElementById("mts-owner-active-panel");
-    if (!panel) return;
-    panel.style.display = "block";
-    if (!panel.querySelector("#mts-add-shop-btn")) {
-      const items = Array.isArray(window.__mtsShopItems) ? window.__mtsShopItems : [];
-      const rows = items.length
-        ? items.map(it => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><strong>${it.title}</strong> — ₹${it.price || 0}</div>`).join("")
-        : "<div>अभी Shopping में कोई आइटम नहीं है। नीचे से इयरबड्स या अन्य प्रोडक्ट जोड़ें।</div>";
-      panel.innerHTML = `
-        <strong>Shopping</strong>
-        <div style="margin-top:8px;">${rows}</div>
-        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-          <input id="mts-shop-title" placeholder="प्रोडक्ट नाम (जैसे Earbuds)" style="flex:1;min-width:150px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-          <input id="mts-shop-price" type="number" placeholder="₹ दाम" style="width:90px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-          <button id="mts-add-shop-btn" type="button" class="mts-svc-btn mts-svc-amber" style="padding:8px 12px;">Add</button>
-        </div>`;
-      panel.querySelector("#mts-add-shop-btn")?.addEventListener("click", () => {
-        const title = panel.querySelector("#mts-shop-title")?.value?.trim();
-        const price = Number(panel.querySelector("#mts-shop-price")?.value || 0);
-        if (!title) return;
-        const safeTitle = title.replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-        window.__mtsShopItems = [...items, { id: "shop-" + Date.now(), title: safeTitle, price }];
-        panel.innerHTML = "";
-        btn.click();
-      });
-    }
-  }, 80);
-}, true);
-
-// === MTS_SHOP_LOCAL_PERSIST ===
-(function bindPersistentShopping() {
-  const KEY = "mts_owner_shopping_v1";
-  const loadItems = () => {
-    try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; }
-  };
-  const saveItems = (arr) => {
-    try { localStorage.setItem(KEY, JSON.stringify(arr)); } catch {}
-  };
-  window.__mtsShopItems = loadItems();
-
-  const renderPanel = () => {
-    const panel = document.getElementById("mts-owner-active-panel");
-    if (!panel) return;
-    panel.style.display = "block";
-    const items = loadItems();
-    window.__mtsShopItems = items;
-    const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-    const rows = items.length
-      ? items.map(it => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><strong>${esc(it.title)}</strong> — ₹${Number(it.price || 0)}</div>`).join("")
-      : "<div>अभी Shopping में कोई आइटम नहीं है। नीचे से इयरबड्स या अन्य प्रोडक्ट जोड़ें।</div>";
-    panel.innerHTML = `
-      <strong>Shopping</strong>
-      <div style="margin-top:8px;">${rows}</div>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-        <input id="mts-shop-title" placeholder="प्रोडक्ट नाम (जैसे Earbuds)" style="flex:1;min-width:150px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-        <input id="mts-shop-price" type="number" placeholder="₹ दाम" style="width:90px;padding:8px;border-radius:10px;border:1px solid #334155;background:#0f172a;color:#fff;" />
-        <button id="mts-add-shop-btn" type="button" class="mts-svc-btn mts-svc-amber" style="padding:8px 12px;">Add</button>
-      </div>`;
-    panel.querySelector("#mts-add-shop-btn")?.addEventListener("click", () => {
-      const title = panel.querySelector("#mts-shop-title")?.value?.trim();
-      const price = Number(panel.querySelector("#mts-shop-price")?.value || 0);
-      if (!title) return;
-      const next = [...loadItems(), { id: "shop-" + Date.now(), title, price }];
-      saveItems(next);
-      renderPanel();
-    });
-  };
-
-  document.addEventListener("click", (e) => {
-    if (e.target.closest?.('[data-mts-section="shopping"]')) {
-      setTimeout(renderPanel, 80);
-    }
-  }, true);
-})();
-
-// === MTS_OWNER_ALL_PANELS_V2 ===
-(function wireOwnerCleanShell() {
-  const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-
-  const renderSection = (sec) => {
-    const panel = document.getElementById("mts-owner-active-panel");
-    if (!panel) return;
-    panel.style.display = "block";
-
-    if (sec === "shopping") return; // handled by MTS_SHOP_LOCAL_PERSIST
-
-    if (sec === "workers") {
-      const workers = Array.isArray(state?.workers) ? state.workers : [];
-      const rows = workers.length
-        ? workers.map(w => `<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><strong>${esc(w.fullName || w.name || "Worker")}</strong> • ${esc(w.status || "active")}</div>`).join("")
-        : "<div>अभी कोई वर्कर रिकॉर्ड लोड नहीं हुआ है।</div>";
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">Manage Worker (${workers.length})</div>${rows}`;
-      return;
-    }
-
-    if (sec === "projects") {
-      const projs = Array.isArray(state?.projects) ? state.projects : [];
-      const rows = projs.length
-        ? projs.map(p => `<div style="padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.08);"><strong>${esc(p.title || p.name || "Project")}</strong> • ₹${Number(p.payout || p.price || 0)}</div>`).join("")
-        : "<div>वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>";
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">Manage Project</div>${rows}`;
-      return;
-    }
-
-    if (sec === "offers") {
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">Company Offers</div><div>Demat KYC &amp; SIP Calling Bonus • 3-Day Free Training active for new executives.</div>`;
-      return;
-    }
-
-    if (sec === "reports") {
-      const wCount = Array.isArray(state?.workers) ? state.workers.length : 0;
-      const pCount = Array.isArray(state?.projects) ? state.projects.length : 0;
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">View Reports</div><div>Workers: <strong>${wCount}</strong> • Projects: <strong>${pCount}</strong></div>`;
-      return;
-    }
-
-    if (sec === "videos") {
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">Motivational Videos</div><div>Daily calling script, confidence &amp; onboarding clips section ready.</div>`;
-      return;
-    }
-
-    if (sec === "support") {
-      panel.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">Support &amp; Help</div><div>Teleconnect Global Service • Jaipur (303905) • Direct WhatsApp/Ticket desk.</div>`;
-    }
-  };
-
-  document.addEventListener("click", (e) => {
-    const logoutBtn = e.target.closest?.("#mts-owner-logout-btn");
-    if (logoutBtn) {
-      if (typeof logout === "function") logout();
-      return;
-    }
-    const btn = e.target.closest?.("#mts-owner-clean-shell [data-mts-section]");
-    if (!btn) return;
-    const sec = btn.getAttribute("data-mts-section");
-    if (sec && sec !== "shopping") renderSection(sec);
-  }, true);
-})();
-
-// === MTS_OWNER_ADD_PHOTOS_V1 ===
-(function setupOwnerAddPhotos() {
-  const PHOTO_KEY = "mts_owner_photo_v1";
-  const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-
-  const mountProfilePhotoUI = () => {
-    const shell = document.getElementById("mts-owner-clean-shell");
-    if (!shell) return;
-    const head = shell.querySelector(".mts-owner-head");
-    if (!head) return;
-
-    const ownerName = (head.querySelector(".mts-owner-name")?.textContent || "GANGADHAR").trim();
-    const logoutBtn = head.querySelector("#mts-owner-logout-btn");
-    const savedPhoto = localStorage.getItem(PHOTO_KEY) || "";
-
-    if (head.getAttribute("data-photo-ui-ready") === "1") {
-      const frame = head.querySelector("#mts-owner-photo-frame");
-      if (frame) {
-        frame.innerHTML = savedPhoto ? `<img src="${savedPhoto}" alt="Gangadhar" />` : "MTS";
-      }
-      return;
-    }
-
-    head.setAttribute("data-photo-ui-ready", "1");
-    head.classList.add("mts-profile-bar");
-    head.innerHTML = `
-      <div class="mts-profile-left">
-        <div class="mts-avatar-frame" id="mts-owner-photo-frame">
-          ${savedPhoto ? `<img src="${savedPhoto}" alt="Gangadhar" />` : "MTS"}
+  let shell = document.getElementById("mts-owner-shell");
+  if (!shell) {
+    shell = document.createElement("div");
+    shell.id = "mts-owner-shell";
+    shell.className = "mts-shell";
+    shell.innerHTML = `
+      <header class="mts-top-bar">
+        <div class="mts-top-left">
+          <button type="button" class="mts-icon-btn" id="mts-menu-btn">☰</button>
+          <div class="mts-title">Owner Dashboard <span>👑</span></div>
         </div>
+        <button type="button" class="mts-icon-btn" id="mts-notif-btn">🔔</button>
+      </header>
+      <section class="mts-profile-card">
+        <div class="mts-avatar-wrap">
+          <div class="mts-avatar" id="mts-av">A</div>
+          <span class="mts-online-dot"></span>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div id="mts-name" style="font-size:20px;font-weight:800;">Admin</div>
+          <div class="mts-role-sub" id="mts-sub">Owner / Founder</div>
+          <div class="mts-online-text">● Online</div>
+        </div>
+      </section>
+      <section class="mts-stats-strip">
+        <div class="mts-stat-item"><div class="mts-stat-lbl">Today Earnings</div><div class="mts-stat-val" id="mts-today">₹0</div></div>
+        <div class="mts-stat-item"><div class="mts-stat-lbl">Total Workers</div><div class="mts-stat-val" id="mts-w">0</div></div>
+        <div class="mts-stat-item"><div class="mts-stat-lbl">Total Earnings</div><div class="mts-stat-val" id="mts-e">₹0</div></div>
+      </section>
+      <section class="mts-card" style="padding:12px 14px;display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <div class="mts-owner-name">${esc(ownerName)}</div>
-          <div class="mts-owner-sub">OWNER PROFILE</div>
-          <div class="mts-profile-actions">
-            <button type="button" class="mts-add-photo-btn" id="mts-add-photos-btn">Add Photos</button>
-            <button type="button" class="mts-remove-photo-btn" id="mts-remove-photo-btn">Remove</button>
-            <input type="file" id="mts-add-photos-input" accept="image/*" style="display:none;" />
-          </div>
+          <div style="font-size:12px;color:#64748b;font-weight:600;">Paid Amount</div>
+          <div id="mts-p" style="font-size:18px;font-weight:800;color:#15803d;">₹0</div>
         </div>
-      </div>`;
-    if (logoutBtn) head.appendChild(logoutBtn);
+        <button type="button" class="mts-link-btn" data-j="payouts">Manage Payouts →</button>
+      </section>
+      <section class="mts-menu-grid">
+        <button type="button" class="mts-tile t-blue" data-j="workers"><span class="ico">👥</span><span>Manage Workers</span></button>
+        <button type="button" class="mts-tile t-green" data-j="projects"><span class="ico">💼</span><span>Manage Projects</span></button>
+        <button type="button" class="mts-tile t-purple" data-j="offers"><span class="ico">🏢</span><span>Companies & Offers</span></button>
+        <button type="button" class="mts-tile t-orange" data-j="reports"><span class="ico">📊</span><span>View Reports</span></button>
+        <button type="button" class="mts-tile t-cyan" data-j="payouts"><span class="ico">👛</span><span>Payments & Payouts</span></button>
+        <button type="button" class="mts-tile t-pink" data-j="settings"><span class="ico">⚙️</span><span>Settings</span></button>
+      </section>
+      <section class="mts-card">
+        <div class="mts-card-head">
+          <strong style="font-size:17px;">Recent Activities</strong>
+          <button type="button" class="mts-link-btn" data-j="reports">View All →</button>
+        </div>
+        <div id="mts-recent"></div>
+      </section>
+      <div id="mts-legacy-host"></div>
+      <nav class="mts-bottom-nav">
+        <button type="button" class="mts-nav-btn active" data-j="home"><span>🏠</span><span>Home</span></button>
+        <button type="button" class="mts-nav-btn" data-j="workers"><span>👥</span><span>Workers</span></button>
+        <button type="button" class="mts-nav-btn" data-j="reports"><span>📊</span><span>Reports</span></button>
+        <button type="button" class="mts-nav-btn" data-j="settings"><span>⚙️</span><span>Settings</span></button>
+      </nav>
+    `;
+    const host = shell.querySelector("#mts-legacy-host");
+    Array.from(dash.children).forEach(c => { if (c !== shell) host.appendChild(c); });
+    dash.appendChild(shell);
+    const vidSec = document.getElementById("owner-videos-section");
+    if (vidSec) { vidSec.className = "mts-card"; host.before(vidSec); }
+    shell.addEventListener("click", e => {
+      const b = e.target.closest("[data-j]");
+      if (!b) return;
+      const j = b.dataset.j;
+      shell.querySelectorAll(".mts-nav-btn").forEach(btn => btn.classList.toggle("active", btn === b));
 
-    const input = head.querySelector("#mts-add-photos-input");
-    head.querySelector("#mts-add-photos-btn")?.addEventListener("click", () => input?.click());
-    input?.addEventListener("change", (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          localStorage.setItem(PHOTO_KEY, String(reader.result || ""));
-        } catch {}
-        head.setAttribute("data-photo-ui-ready", "0");
-        mountProfilePhotoUI();
+      const sections = Array.from(dash.querySelectorAll("[id^=\"owner-\"][id$=\"-section\"]"));
+      if (j === "home") {
+        sections.forEach(sec => { sec.classList.add("hidden"); sec.classList.remove("active"); });
+        const ov = document.getElementById("owner-overview-section");
+        if (ov) { ov.classList.remove("hidden"); ov.classList.add("active"); }
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      const mapByKey = {
+        workers: ["owner-workers-section"],
+        projects: ["owner-projects-section"],
+        offers: ["owner-projects-section", "owner-requests-section"],
+        reports: ["owner-reports-section"],
+        payouts: ["owner-payments-section", "owner-withdrawals-section"],
+        withdrawals: ["owner-withdrawals-section", "owner-payments-section"],
+        settings: ["owner-settings-section", "owner-profile-section"]
       };
-      reader.readAsDataURL(file);
-    });
 
-    head.querySelector("#mts-remove-photo-btn")?.addEventListener("click", () => {
-      try { localStorage.removeItem(PHOTO_KEY); } catch {}
-      head.setAttribute("data-photo-ui-ready", "0");
-      mountProfilePhotoUI();
-    });
-  };
+      const targetIds = mapByKey[j] || [`owner-${j}-section`];
+      const primaryId = targetIds.find(id => document.getElementById(id));
+      if (!primaryId) return;
 
-  setInterval(mountProfilePhotoUI, 700);
-})();
-
-// === MTS_OWNER_KPI_STEP2 ===
-(function mountOwnerKpis() {
-  const readArr = (k) => {
-    try { const v = JSON.parse(localStorage.getItem(k)); return Array.isArray(v) ? v : []; } catch { return []; }
-  };
-
-  const syncKpis = () => {
-    const shell = document.getElementById("mts-owner-clean-shell");
-    if (!shell) return;
-    const projCard = shell.querySelector(".mts-projects-card");
-    if (!projCard) return;
-
-    let strip = shell.querySelector("#mts-kpi-strip-v2");
-    if (!strip) {
-      strip = document.createElement("div");
-      strip.id = "mts-kpi-strip-v2";
-      strip.className = "mts-kpi-row";
-      projCard.parentNode.insertBefore(strip, projCard);
-    }
-
-    const workers = readArr("mts_owner_workers_v1");
-    const totalWorkers = workers.length || (Array.isArray(state?.workers) ? state.workers.length : 0);
-    const totalEarning = Number(state?.totalEarnings ?? state?.earnings ?? 0)
-      || workers.reduce((sum, w) => sum + Number(w.price || w.earning || 0), 0);
-    const paidAmount = Number(localStorage.getItem("mts_owner_paid_v1") || state?.paidAmount || state?.paid || 0);
-
-    strip.innerHTML = `
-      <div class="mts-kpi-card"><div class="mts-kpi-val">${totalWorkers}</div><div class="mts-kpi-lbl">Total Workers</div></div>
-      <div class="mts-kpi-card"><div class="mts-kpi-val">₹${totalEarning}</div><div class="mts-kpi-lbl">Total Earning</div></div>
-      <div class="mts-kpi-card"><div class="mts-kpi-val">₹${paidAmount}</div><div class="mts-kpi-lbl">Paid Amount</div></div>`;
-  };
-
-  setInterval(syncKpis, 700);
-})();
-
-// === MTS_WORKER_PROJECTS_BUY_V1 ===
-(function syncWorkerAvailableProjectsWithBuy() {
-  const PROJ_KEY = "mts_owner_projects_v1";
-  const BUY_KEY = "mts_worker_purchased_projects_v1";
-  const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-
-  const readArr = (key, def) => {
-    try {
-      const v = JSON.parse(localStorage.getItem(key));
-      return Array.isArray(v) ? v : def;
-    } catch {
-      return def;
-    }
-  };
-  const writeArr = (key, arr) => {
-    try { localStorage.setItem(key, JSON.stringify(arr)); } catch {}
-  };
-
-  const findWorkerHost = () => {
-    if (document.getElementById("mts-owner-clean-shell")?.offsetParent !== null) return null;
-    const candidates = [
-      "#worker-dashboard-screen",
-      "#worker-screen",
-      "[data-screen='worker']",
-      ".worker-dashboard"
-    ];
-    for (const sel of candidates) {
-      const el = document.querySelector(sel);
-      if (el && el.offsetParent !== null) return el;
-    }
-    const headings = Array.from(document.querySelectorAll("h1,h2,h3,div,strong"));
-    const match = headings.find(el =>
-      el.offsetParent !== null &&
-      !el.closest("#mts-owner-clean-shell") &&
-      /available\s*projects/i.test(el.textContent || "")
-    );
-    return match ? (match.closest("section, .card, .panel") || match.parentElement) : null;
-  };
-
-  const renderWorkerProjects = () => {
-    const host = findWorkerHost();
-    if (!host) return;
-
-    const projects = readArr(PROJ_KEY, [
-      { id: "p-pdf", title: "वीडियो एडिटिंग कैसे सीखें (PDF Guide)", amount: 199 }
-    ]);
-    const purchased = new Set(readArr(BUY_KEY, []));
-
-    let box = host.querySelector("#mts-worker-projects-sync");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "mts-worker-projects-sync";
-      host.prepend(box);
-    }
-
-    const rows = projects.length
-      ? projects.map((p, idx) => {
-          const id = String(p.id || p.title || idx);
-          const amt = Number(p.amount ?? p.price ?? 0);
-          const bought = purchased.has(id);
-          return `
-            <div class="mts-wp-row">
-              <div>
-                <div><strong>${esc(p.title)}</strong></div>
-                <div style="color:#94a3b8;font-size:12px;">₹${amt}</div>
-              </div>
-              <button type="button" class="mts-buy-btn ${bought ? "is-bought" : ""}" data-wp-buy="${esc(id)}">
-                ${bought ? "Purchased" : "Buy"}
-              </button>
-            </div>`;
-        }).join("")
-      : `<div style="color:#94a3b8;">अभी कोई प्रोजेक्ट उपलब्ध नहीं है।</div>`;
-
-    box.innerHTML = `
-      <div class="mts-wp-head">
-        <strong>AVAILABLE PROJECTS</strong>
-        <span style="font-size:12px;color:#7dd3fc;">${projects.length}</span>
-      </div>
-      <div>${rows}</div>`;
-
-    box.querySelectorAll("[data-wp-buy]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const id = btn.getAttribute("data-wp-buy");
-        if (!id) return;
-        const next = new Set(readArr(BUY_KEY, []));
-        next.add(id);
-        writeArr(BUY_KEY, Array.from(next));
-        renderWorkerProjects();
+      sections.forEach(sec => {
+        const match = targetIds.includes(sec.id);
+        sec.classList.toggle("hidden", !match);
+        sec.classList.toggle("active", match);
       });
-    });
-  };
 
-  setInterval(renderWorkerProjects, 800);
-  window.addEventListener("storage", renderWorkerProjects);
-})();
-
-// === MTS_OWNER_VIEW_ALL_FIX_V2 ===
-(function fixOwnerViewAllButton() {
-  const PROJ_KEY = "mts_owner_projects_v1";
-  const esc = (s) => String(s || "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
-
-  const readProjects = () => {
-    try {
-      const v = JSON.parse(localStorage.getItem(PROJ_KEY));
-      if (Array.isArray(v)) return v;
-    } catch {}
-    const def = [{ id: "p-pdf", title: "वीडियो एडिटिंग कैसे सीखें (PDF Guide)", amount: 199 }];
-    try { localStorage.setItem(PROJ_KEY, JSON.stringify(def)); } catch {}
-    return def;
-  };
-
-  const writeProjects = (arr) => {
-    try { localStorage.setItem(PROJ_KEY, JSON.stringify(arr)); } catch {}
-  };
-
-  let modalOpen = false;
-
-  const findProjectsCard = (shell) => {
-    if (!shell) return null;
-    const direct = shell.querySelector(".mts-projects-card");
-    if (direct) return direct;
-    const nodes = Array.from(shell.querySelectorAll("div, section"));
-    return nodes.find(el => /available\s*projects/i.test(el.textContent || "") && el.children.length <= 4) || null;
-  };
-
-  const renderModal = (shell) => {
-    let panel = shell.querySelector("#mts-projects-modal-panel");
-    if (!modalOpen) {
-      panel?.remove();
-      return;
-    }
-    if (!panel) {
-      panel = document.createElement("div");
-      panel.id = "mts-projects-modal-panel";
-      const grid = shell.querySelector(".mts-services-grid");
-      if (grid) grid.parentNode.insertBefore(panel, grid);
-      else shell.appendChild(panel);
-    }
-
-    const items = readProjects();
-    const rows = items.length
-      ? items.map((p, i) => `
-          <div class="mts-proj-row">
-            <div><strong>${esc(p.title)}</strong> • ₹${Number(p.amount ?? p.price ?? 0)}</div>
-            <button type="button" class="mts-crud-del" data-v2-del="${i}">Remove</button>
-          </div>`).join("")
-      : `<div style="color:#94a3b8;">अभी कोई प्रोजेक्ट नहीं है। नीचे से Add करें।</div>`;
-
-    panel.innerHTML = `
-      <div class="mts-proj-head">
-        <strong>All Projects (${items.length})</strong>
-        <button type="button" class="mts-crud-close" id="mts-v2-close">Close</button>
-      </div>
-      <div>${rows}</div>
-      <div class="mts-proj-form">
-        <input id="mts-v2-title" placeholder="नया प्रोजेक्ट नाम" />
-        <input id="mts-v2-amount" type="number" placeholder="₹ रेट" style="max-width:96px;" />
-        <button type="button" class="mts-crud-add" id="mts-v2-add">Add</button>
-      </div>`;
-
-    panel.querySelector("#mts-v2-close")?.addEventListener("click", () => {
-      modalOpen = false;
-      renderModal(shell);
-    });
-
-    panel.querySelector("#mts-v2-add")?.addEventListener("click", () => {
-      const title = panel.querySelector("#mts-v2-title")?.value?.trim();
-      const amount = Number(panel.querySelector("#mts-v2-amount")?.value || 0);
-      if (!title) return;
-      writeProjects([...readProjects(), { id: "proj-" + Date.now(), title, amount }]);
-      syncOwnerCard();
-      renderModal(shell);
-    });
-
-    panel.querySelectorAll("[data-v2-del]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const idx = Number(btn.getAttribute("data-v2-del"));
-        writeProjects(readProjects().filter((_, i) => i !== idx));
-        syncOwnerCard();
-        renderModal(shell);
-      });
-    });
-  };
-
-  const syncOwnerCard = () => {
-    const shell = document.getElementById("mts-owner-clean-shell");
-    const card = findProjectsCard(shell);
-    if (!card) return;
-
-    const items = readProjects();
-    const first = items[0];
-    const firstText = first
-      ? `${first.title} • ₹${Number(first.amount ?? first.price ?? 0)}`
-      : "कोई प्रोजेक्ट नहीं • View All से Add करें";
-
-    let top = card.querySelector(".mts-projects-top");
-    if (!top) {
-      card.innerHTML = `
-        <div class="mts-projects-top">
-          <div><strong>AVAILABLE PROJECTS</strong></div>
-          <button type="button" class="mts-view-all-btn" id="mts-v2-view-all">View All</button>
-        </div>
-        <div id="mts-projects-summary" style="margin-top:6px;">${esc(firstText)}</div>`;
-      card.querySelector("#mts-v2-view-all")?.addEventListener("click", () => {
-        modalOpen = !modalOpen;
-        renderModal(shell);
-      });
-    } else {
-      const sum = card.querySelector("#mts-projects-summary");
-      if (sum && sum.textContent !== firstText) sum.textContent = firstText;
-      if (!top.querySelector("#mts-v2-view-all")) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.id = "mts-v2-view-all";
-        btn.className = "mts-view-all-btn";
-        btn.textContent = "View All";
-        btn.addEventListener("click", () => {
-          modalOpen = !modalOpen;
-          renderModal(shell);
-        });
-        top.appendChild(btn);
+      const el = document.getElementById(primaryId);
+      if (state.role === "owner" && typeof refreshOwnerData === "function") {
+        refreshOwnerData().catch(fail);
       }
-    }
-    if (modalOpen) renderModal(shell);
-  };
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
 
-  setInterval(syncOwnerCard, 500);
-})();
+  const u = state.profile || state.user || {};
+  const name = u.fullName || u.name || "Gangadhar";
+  const av = document.getElementById("mts-av");
+  if (u.photoURL) {
+    av.innerHTML = `<img src="${safe(u.photoURL)}" alt="${safe(name)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />`;
+  } else {
+    av.textContent = (name || "G").trim().slice(0, 1).toUpperCase();
+  }
+  document.getElementById("mts-name").textContent = name;
+  document.getElementById("mts-sub").textContent = u.email || "Owner / Founder";
 
-// === MTS_PROJECT_PDF_COMPLETE_V1 ===
-(function setupCompleteProjectPdfFlow() {
-  const PROJ_KEY = "mts_owner_projects_v1";
-  const BUY_KEY = "mts_worker_purchased_projects_v1";
-  const DB_NAME = "mts_projects_pdf_db";
-  const STORE = "pdfs";
+  const activeWorkers = (state.workers || []).filter(w => w.status === "active");
+  const approvedReports = (state.reports || []).filter(r => r.status === "approved");
+  const tKey = today();
 
-  const openDb = () => new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+  const todayEarn = approvedReports
+    .filter(r => (r.workDate || "") === tKey)
+    .reduce((s, r) => s + mtsAmt(r), 0);
+  const totalEarn = approvedReports.reduce((s, r) => s + mtsAmt(r), 0);
+  const paidAmt = (state.payments || [])
+    .filter(x => x.status !== "void")
+    .reduce((s, x) => s + Number(x.amount || 0), 0);
+
+  document.getElementById("mts-today").textContent = mtsINR(todayEarn);
+  document.getElementById("mts-w").textContent = String(activeWorkers.length);
+  document.getElementById("mts-e").textContent = mtsINR(totalEarn);
+  document.getElementById("mts-p").textContent = mtsINR(paidAmt);
+
+  const rec = document.getElementById("mts-recent");
+  const items = [
+    ...activeWorkers.slice(0, 2).map(w => ["+", "Active Worker", w.fullName || w.email || "Worker"]),
+    ...approvedReports.slice(0, 2).map(r => ["₹", "Approved Work", `${r.workerName || ""} · ${mtsINR(mtsAmt(r))}`]),
+    ...(state.payments || []).filter(x => x.status !== "void").slice(0, 2).map(p => ["✓", "Payment Sent", `${p.workerName || ""} · ${mtsINR(p.amount)}`])
+  ].slice(0, 4);
+  rec.innerHTML = items.length
+    ? items.map(i => `<div class="mts-activity-row"><div class="mts-activity-ico">${i[0]}</div><div><div style="font-weight:700;font-size:13px;">${safe(i[1])}</div><div style="font-size:12px;color:#64748b;">${safe(i[2])}</div></div></div>`).join("")
+    : `<div style="font-size:13px;color:#64748b;">No recent activities yet.</div>`;
+}
+setInterval(mtsSyncOwnerUI, 1200);
+/* MTS_WORKER_FLOW_V1 */
+(() => {
+  const loginForm = document.getElementById("worker-login-form");
+  const regForm = document.getElementById("worker-register-form");
+  const showLoginBtn = document.getElementById("worker-show-login-btn");
+  const showRegBtn = document.getElementById("worker-show-register-btn");
+  const authMsg = document.getElementById("worker-auth-message");
+
+  function setAuthMode(mode) {
+    const isReg = mode === "register";
+    regForm?.classList.toggle("hidden", !isReg);
+    loginForm?.classList.toggle("hidden", isReg);
+    showRegBtn?.classList.toggle("active", isReg);
+    showLoginBtn?.classList.toggle("active", !isReg);
+    if (authMsg) authMsg.textContent = "";
+  }
+
+  showLoginBtn?.addEventListener("click", () => setAuthMode("login"));
+  showRegBtn?.addEventListener("click", () => setAuthMode("register"));
+
+  document.querySelectorAll("[data-worker-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.workerTab;
+      document.querySelectorAll("[data-worker-tab]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+      document.querySelectorAll("#worker-dashboard-screen .worker-panel").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.id !== `worker-tab-${tab}`);
+      });
+    });
   });
-
-  const savePdfBlob = async (id, file) => {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put({ name: file.name, type: file.type || "application/pdf", blob: file }, id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  };
-
-  const getPdfRecord = async (id) => {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  };
-
-  const deletePdfRecord = async (id) => {
-    const db = await openDb();
-    return new Promise((resolve) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  };
-
-  const readArr = (key, def) => {
-    try {
-      const v = JSON.parse(localStorage.getItem(key));
-      return Array.isArray(v) ? v : def;
-    } catch { return def; }
-  };
-  const writeArr = (key, arr) => {
-    try { localStorage.setItem(key, JSON.stringify(arr)); } catch {}
-  };
-
-  let pendingFile = null;
-
-  const enhanceOwnerModal = () => {
-    const panel = document.getElementById("mts-projects-modal-panel");
-    if (!panel || panel.getAttribute("data-pdf-ready") === "1") return;
-    panel.setAttribute("data-pdf-ready", "1");
-
-    const form = panel.querySelector(".mts-proj-form");
-    if (!form) return;
-
-    const fileBox = document.createElement("div");
-    fileBox.className = "mts-proj-file-row";
-    fileBox.innerHTML = `
-      <button type="button" class="mts-pdf-pick-btn" id="mts-pdf-pick-btn">Choose PDF File</button>
-      <span class="mts-pdf-badge" id="mts-pdf-name">कोई PDF नहीं चुनी गई</span>
-      <input type="file" id="mts-pdf-input" accept="application/pdf,.pdf" style="display:none;" />`;
-    form.insertAdjacentElement("afterend", fileBox);
-
-    const input = fileBox.querySelector("#mts-pdf-input");
-    const badge = fileBox.querySelector("#mts-pdf-name");
-    fileBox.querySelector("#mts-pdf-pick-btn")?.addEventListener("click", () => input?.click());
-    input?.addEventListener("change", (e) => {
-      const f = e.target.files?.[0] || null;
-      pendingFile = f;
-      if (badge) badge.textContent = f ? `${f.name} (${Math.ceil(f.size / 1024)} KB)` : "कोई PDF नहीं चुनी गई";
-    });
-
-    const addBtn = panel.querySelector("#mts-v2-add, #mts-proj-add");
-    if (addBtn) {
-      addBtn.addEventListener("click", async () => {
-        const titleEl = panel.querySelector("#mts-v2-title, #mts-proj-title");
-        const amtEl = panel.querySelector("#mts-v2-amount, #mts-proj-amount");
-        const title = titleEl?.value?.trim();
-        const amount = Number(amtEl?.value || 0);
-        if (!title) return;
-        const id = "proj-" + Date.now();
-        if (pendingFile) await savePdfBlob(id, pendingFile);
-        const items = readArr(PROJ_KEY, []);
-        const entry = {
-          id,
-          title,
-          amount,
-          pdfName: pendingFile ? pendingFile.name : "",
-          pdfSize: pendingFile ? pendingFile.size : 0
-        };
-        writeArr(PROJ_KEY, [...items.filter(x => x.id !== id), entry]);
-        pendingFile = null;
-        if (input) input.value = "";
-        if (badge) badge.textContent = "कोई PDF नहीं चुनी गई";
-        panel.removeAttribute("data-pdf-ready");
-      }, true);
-    }
-
-    panel.addEventListener("click", async (e) => {
-      const delBtn = e.target.closest?.("[data-v2-del], [data-proj-del]");
-      if (!delBtn) return;
-      const idx = Number(delBtn.getAttribute("data-v2-del") ?? delBtn.getAttribute("data-proj-del"));
-      const items = readArr(PROJ_KEY, []);
-      const target = items[idx];
-      if (target?.id) await deletePdfRecord(target.id);
-      panel.removeAttribute("data-pdf-ready");
-    }, true);
-  };
-
-  const enhanceWorkerRows = async () => {
-    const box = document.getElementById("mts-worker-projects-sync");
-    if (!box) return;
-    const projects = readArr(PROJ_KEY, []);
-    const purchased = new Set(readArr(BUY_KEY, []));
-    const rows = Array.from(box.querySelectorAll(".mts-wp-row"));
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const p = projects[i];
-      if (!p || row.getAttribute("data-pdf-wired") === "1") continue;
-      row.setAttribute("data-pdf-wired", "1");
-
-      const id = String(p.id || p.title || i);
-      const info = row.firstElementChild;
-      if (info && p.pdfName) {
-        const sub = document.createElement("div");
-        sub.style.cssText = "color:#86efac;font-size:11px;margin-top:2px;";
-        sub.textContent = `PDF: ${p.pdfName}`;
-        info.appendChild(sub);
-      }
-
-      const buyBtn = row.querySelector("[data-wp-buy]");
-      if (buyBtn && !row.querySelector(".mts-open-pdf-btn")) {
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "mts-open-pdf-btn";
-        openBtn.textContent = "Open PDF";
-        openBtn.addEventListener("click", async () => {
-          const isBought = purchased.has(id) || buyBtn.classList.contains("is-bought");
-          if (!isBought) {
-            alert("पहले Buy पर टैप करें, उसके बाद PDF खुलेगी।");
-            return;
-          }
-          const rec = await getPdfRecord(id);
-          if (!rec?.blob) {
-            alert("इस प्रोजेक्ट की PDF फ़ाइल इस डिवाइस पर नहीं मिली।");
-            return;
-          }
-          const url = URL.createObjectURL(rec.blob);
-          window.open(url, "_blank", "noopener,noreferrer");
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        });
-        buyBtn.insertAdjacentElement("afterend", openBtn);
-      }
-    }
-  };
-
-  setInterval(() => {
-    enhanceOwnerModal();
-    enhanceWorkerRows();
-  }, 600);
 })();
 
-// === MTS_ANY_FILE_PROJECT_V2 ===
-(function setupAnyFileProjects() {
-  const PROJ_KEY = "mts_owner_projects_v1";
-  const BUY_KEY = "mts_worker_purchased_projects_v1";
-  const DB_NAME = "mts_projects_files_db";
-  const STORE = "files";
 
-  const openDb = () => new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+/* Unified extra login handlers disabled */
 
-  const saveFile = async (id, file) => {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put({
-        name: file.name,
-        type: file.type || "application/octet-stream",
-        blob: file
-      }, id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-  };
 
-  const getFile = async (id) => {
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readonly");
-      const req = tx.objectStore(STORE).get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  };
-
-  const removeFile = async (id) => {
-    const db = await openDb();
-    return new Promise((resolve) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(id);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  };
-
-  const readArr = (key, def) => {
-    try {
-      const v = JSON.parse(localStorage.getItem(key));
-      return Array.isArray(v) ? v : def;
-    } catch { return def; }
-  };
-  const writeArr = (key, arr) => {
-    try { localStorage.setItem(key, JSON.stringify(arr)); } catch {}
-  };
-
-  let pendingFile = null;
-
-  const ensureFilePickerInModal = () => {
-    const panel = document.getElementById("mts-projects-modal-panel");
-    if (!panel) return;
-    const form = panel.querySelector(".mts-proj-form");
-    if (!form) return;
-
-    let fileBox = panel.querySelector(".mts-proj-file-row");
-    if (!fileBox) {
-      fileBox = document.createElement("div");
-      fileBox.className = "mts-proj-file-row";
-      fileBox.innerHTML = `
-        <button type="button" class="mts-file-pick-btn" id="mts-any-file-btn">Choose File</button>
-        <span class="mts-file-badge" id="mts-any-file-label">${pendingFile ? `${pendingFile.name} (${Math.max(1, Math.ceil(pendingFile.size / 1024))} KB)` : "कोई फ़ाइल नहीं चुनी गई"}</span>
-        <input type="file" id="mts-any-file-input" accept="*/*" style="display:none;" />`;
-      form.insertAdjacentElement("afterend", fileBox);
-
-      const input = fileBox.querySelector("#mts-any-file-input");
-      const label = fileBox.querySelector("#mts-any-file-label");
-      fileBox.querySelector("#mts-any-file-btn")?.addEventListener("click", () => input?.click());
-      input?.addEventListener("change", (e) => {
-        pendingFile = e.target.files?.[0] || null;
-        if (label) {
-          label.textContent = pendingFile
-            ? `${pendingFile.name} (${Math.max(1, Math.ceil(pendingFile.size / 1024))} KB)`
-            : "कोई फ़ाइल नहीं चुनी गई";
-        }
-      });
+/* safe-opening-and-owner-nav */
+(() => {
+  const dismissOpening = () => {
+    window.__mtsOpeningDismissed = true;
+    if (window.__mtsSplashTimer) clearTimeout(window.__mtsSplashTimer);
+    const op = document.getElementById("opening-screen");
+    if (op) {
+      op.classList.remove("active");
+      op.classList.add("hidden");
+      op.style.setProperty("display", "none", "important");
+      op.style.setProperty("pointer-events", "none", "important");
     }
-
-    const addBtn = panel.querySelector("#mts-v2-add, #mts-proj-add");
-    if (addBtn && addBtn.getAttribute("data-anyfile-wired") !== "1") {
-      addBtn.setAttribute("data-anyfile-wired", "1");
-      addBtn.addEventListener("click", async () => {
-        const titleEl = panel.querySelector("#mts-v2-title, #mts-proj-title");
-        const amtEl = panel.querySelector("#mts-v2-amount, #mts-proj-amount");
-        const title = titleEl?.value?.trim();
-        const amount = Number(amtEl?.value || 0);
-        if (!title) return;
-
-        const id = "proj-" + Date.now();
-        const fileToSave = pendingFile;
-        if (fileToSave) {
-          await saveFile(id, fileToSave);
-        }
-        const items = readArr(PROJ_KEY, []);
-        const entry = {
-          id,
-          title,
-          amount,
-          fileName: fileToSave ? fileToSave.name : "",
-          fileType: fileToSave ? (fileToSave.type || "application/octet-stream") : "",
-          fileSize: fileToSave ? fileToSave.size : 0
-        };
-        writeArr(PROJ_KEY, [...items.filter(x => x.id !== id), entry]);
-        pendingFile = null;
-        const input = panel.querySelector("#mts-any-file-input");
-        const label = panel.querySelector("#mts-any-file-label");
-        if (input) input.value = "";
-        if (label) label.textContent = "कोई फ़ाइल नहीं चुनी गई";
-      }, true);
-    }
-
-    if (panel.getAttribute("data-del-wired") !== "1") {
-      panel.setAttribute("data-del-wired", "1");
-      panel.addEventListener("click", async (e) => {
-        const delBtn = e.target.closest?.("[data-v2-del], [data-proj-del]");
-        if (!delBtn) return;
-        const idx = Number(delBtn.getAttribute("data-v2-del") ?? delBtn.getAttribute("data-proj-del"));
-        const items = readArr(PROJ_KEY, []);
-        const target = items[idx];
-        if (target?.id) await removeFile(target.id);
-      }, true);
-    }
+    const target = "owner-login-screen";
+    if (typeof go === "function") go(target);
+    const el = document.getElementById(target);
+    if (el) { el.classList.remove("hidden"); el.classList.add("active"); el.style.removeProperty("display"); }
   };
-
-  const syncWorkerFiles = async () => {
-    const box = document.getElementById("mts-worker-projects-sync");
-    if (!box) return;
-    const projects = readArr(PROJ_KEY, []);
-    const purchased = new Set(readArr(BUY_KEY, []));
-    const rows = Array.from(box.querySelectorAll(".mts-wp-row"));
-
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const p = projects[i];
-      if (!p || row.getAttribute("data-anyfile-wired") === "1") continue;
-      row.setAttribute("data-anyfile-wired", "1");
-
-      const id = String(p.id || p.title || i);
-      const fname = p.fileName || p.pdfName || "";
-      const info = row.firstElementChild;
-      if (info && fname && !info.querySelector(".mts-file-meta")) {
-        const sub = document.createElement("div");
-        sub.className = "mts-file-meta";
-        sub.style.cssText = "color:#86efac;font-size:11px;margin-top:2px;";
-        sub.textContent = `File: ${fname}`;
-        info.appendChild(sub);
-      }
-
-      const buyBtn = row.querySelector("[data-wp-buy]");
-      if (buyBtn && !row.querySelector(".mts-open-file-btn")) {
-        const openBtn = document.createElement("button");
-        openBtn.type = "button";
-        openBtn.className = "mts-open-file-btn";
-        openBtn.textContent = "Open File";
-        openBtn.addEventListener("click", async () => {
-          const isBought = purchased.has(id) || buyBtn.classList.contains("is-bought");
-          if (!isBought) {
-            alert("पहले Buy पर टैप करें, उसके बाद फ़ाइल खुलेगी।");
-            return;
-          }
-          const rec = await getFile(id);
-          if (!rec?.blob) {
-            alert("इस प्रोजेक्ट की फ़ाइल इस डिवाइस पर नहीं मिली।");
-            return;
-          }
-          const url = URL.createObjectURL(rec.blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = rec.name || fname || "project-file";
-          a.target = "_blank";
-          a.rel = "noopener noreferrer";
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 60000);
-        });
-        buyBtn.insertAdjacentElement("afterend", openBtn);
-      }
-    }
+  window.__mtsDismissOpening = dismissOpening;
+  const arm = () => {
+    clearTimeout(window.__mtsSplashTimer);
+    window.__mtsSplashTimer = setTimeout(dismissOpening, 1800);
   };
-
-  setInterval(() => {
-    ensureFilePickerInModal();
-    syncWorkerFiles();
-  }, 500);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", arm, { once: true });
+  else arm();
+  document.addEventListener("click", (e) => { if (e.target.closest("#opening-screen")) dismissOpening(); }, true);
 })();
 
-// === MTS_ROLE_ISOLATION_V1 ===
-(function enforceStrictRoleIsolation() {
-  const OWNER_SEL = "#mts-owner-clean-shell, #mts-owner-crud-panel, #mts-projects-modal-panel, [data-screen='owner']";
-  const WORKER_SEL = "#worker-dashboard-screen, #worker-screen, .worker-dashboard, #mts-worker-projects-sync, [data-screen='worker']";
-  const AUTH_SEL = "#login-screen, #auth-screen, .auth-screen, .login-screen, [data-screen='login']";
-
-  const detectRole = () => {
-    const r = String(
-      window.__MTS_ACTIVE_ROLE__ ||
-      localStorage.getItem("mts_active_role") ||
-      localStorage.getItem("mts_role") ||
-      state?.role ||
-      ""
-    ).toLowerCase();
-    if (r.includes("owner") || r.includes("admin")) return "owner";
-    if (r.includes("worker") || r.includes("employee")) return "worker";
-
-    const ownerShell = document.getElementById("mts-owner-clean-shell");
-    if (ownerShell && !ownerShell.closest("[hidden]") && getComputedStyle(ownerShell).display !== "none") {
-      const hasWorkerText = /welcome,\s*worker|withdrawals|submit work/i.test(document.body.innerText || "");
-      if (!hasWorkerText) return "owner";
-    }
-    return "guest";
+/* OWNER_UNIFIED_PHOTO_WIRING */
+(() => {
+  const routes = {
+    "manage-workers": "owner-workers-section",
+    "workers": "owner-workers-section",
+    "manage-projects": "owner-projects-section",
+    "projects": "owner-projects-section",
+    "companies": "owner-projects-section",
+    "offers": "owner-projects-section",
+    "view-reports": "owner-reports-section",
+    "reports": "owner-reports-section",
+    "payment": "owner-withdrawals-section",
+    "payouts": "owner-withdrawals-section",
+    "withdrawals": "owner-withdrawals-section",
+    "motivational": "owner-videos-section",
+    "videos": "owner-videos-section",
+    "settings": "owner-settings-section"
   };
 
-  const setHidden = (el, hide) => {
-    if (!el) return;
-    if (hide) {
-      el.setAttribute("data-mts-role-hidden", "1");
-      el.style.setProperty("display", "none", "important");
-    } else if (el.getAttribute("data-mts-role-hidden") === "1") {
-      el.removeAttribute("data-mts-role-hidden");
-      el.style.removeProperty("display");
+  function openOwnerSection(targetId) {
+    const dash = document.getElementById("owner-dashboard-screen");
+    if (!dash || !targetId) return;
+    const sec = document.getElementById(targetId);
+    if (!sec) return;
+
+    dash.querySelectorAll(".dashboard-section").forEach((s) => {
+      const isTarget = s === sec;
+      s.classList.toggle("hidden", !isTarget);
+      s.classList.toggle("active", isTarget);
+      s.classList.toggle("owner-active-view", isTarget);
+      s.style.display = isTarget ? "block" : "none";
+    });
+
+    if (typeof refreshOwnerData === "function") {
+      Promise.resolve(refreshOwnerData()).catch(() => {});
     }
-  };
-
-  const applyIsolation = () => {
-    const role = detectRole();
-    document.body.setAttribute("data-mts-role", role);
-
-    const ownerEls = document.querySelectorAll(OWNER_SEL);
-    const workerEls = document.querySelectorAll(WORKER_SEL);
-    const authEls = document.querySelectorAll(AUTH_SEL);
-
-    if (role === "owner") {
-      ownerEls.forEach(el => setHidden(el, false));
-      workerEls.forEach(el => setHidden(el, true));
-      authEls.forEach(el => setHidden(el, true));
-    } else if (role === "worker") {
-      workerEls.forEach(el => setHidden(el, false));
-      ownerEls.forEach(el => setHidden(el, true));
-      authEls.forEach(el => setHidden(el, true));
-    } else {
-      ownerEls.forEach(el => setHidden(el, true));
-      workerEls.forEach(el => setHidden(el, true));
-    }
-  };
+    sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   document.addEventListener("click", (e) => {
-    const t = e.target.closest?.("button, [role='tab'], a");
-    if (!t) return;
-    const txt = (t.textContent || "").toLowerCase();
-    if (txt.includes("logout") || txt.includes("sign out")) {
-      try {
-        localStorage.removeItem("mts_active_role");
-        localStorage.removeItem("mts_role");
-      } catch {}
-      document.body.setAttribute("data-mts-role", "guest");
-    }
-  }, true);
+    const dash = document.getElementById("owner-dashboard-screen");
+    if (!dash || dash.classList.contains("hidden")) return;
+    const btn = e.target.closest(
+      "button, [role=button], .mts-tile, .mgmt-card, .nav-item, .mts-nav-btn"
+    );
+    if (!btn || !dash.contains(btn)) return;
 
-  setInterval(applyIsolation, 350);
+    const explicit = btn.dataset.ownerSection || btn.dataset.target || btn.dataset.section;
+    if (explicit) {
+      const mapped = explicit === "owner-motivational-videos-section" ? "owner-videos-section" : explicit;
+      if (document.getElementById(mapped)) {
+        openOwnerSection(mapped);
+        return;
+      }
+    }
+
+    const kt = [btn.id || "", btn.className || "", btn.textContent || ""].join(" ").toLowerCase();
+    for (const [k, secId] of Object.entries(routes)) {
+      if (kt.includes(k)) {
+        openOwnerSection(secId);
+        return;
+      }
+    }
+  });
 })();
 
-
-
-
-
-
-// === MTS_KPI_MODALS_V1 ===
-(()=>{const K={tx:"mts_owner_earning_tx_v1",py:"mts_owner_payouts_v1",wk:"mts_owner_workers_v1",ov:"mts_worker_status_overrides_v1",ed:"mts_owner_earning_entries_v1"};const rd=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v??f}catch{return f}};const wr=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};const inr=n=>"₹"+Number(n||0).toLocaleString("en-IN");const today=()=>new Date().toISOString().slice(0,10);const st={kind:null,wTab:"all",eTab:"tx",q:"",filter:"all",type:"shopping",status:"received",date:today()};const getW=()=>{const a=rd(K.wk,[]);if(Array.isArray(a)&&a.length)return a;const b=Array.isArray(window.state?.workers)?window.state.workers:[];return b.length?b:[{id:"HgrDKS5sfAMogjVvzXihrX4JJE23",name:"Test Worker",status:"approved"}]};const norm=x=>{const t=String(x||"").toLowerCase();return t.includes("susp")||t.includes("deact")?"suspended":t.includes("pend")?"pending":"approved"};const getEntries=()=>{const a=rd(K.ed,null);if(Array.isArray(a)&&a.length)return a;const tx=rd(K.tx,[]);if(Array.isArray(tx)&&tx.length)return tx.map(x=>({id:x.id||"tx-"+Math.random(),type:x.sourceType==="project"?"project":"shopping",name:x.name||x.projectTitle||x.workerName||"वीडियो एडिटिंग कैसे सीखें (PDF Guide)",amount:Number(x.amount||0),profit:Number(x.profit??x.amount??0),status:String(x.status||"received").toLowerCase(),date:x.date||today()}));return[{id:"seed-1",type:"shopping",name:"वीडियो एडिटिंग कैसे सीखें (PDF Guide)",amount:500,profit:500,status:"received",date:today()}]};const css=document.getElementById("mts-kpi-stable-css")||document.createElement("style");css.id="mts-kpi-stable-css";css.textContent="#mts-owner-clean-shell,#mts-owner-clean-shell *{overflow-anchor:none!important;animation:none!important;transition:none!important}#mts-owner-clean-shell .mts-all-projects,#mts-owner-clean-shell [class*=all-projects]{contain:layout style}.mts-ed-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.mts-ed-card{background:#121b2b;border:1px solid #26364d;border-radius:12px;padding:12px}.mts-ed-card.hi{border-color:#2b558a}.mts-ed-card.ok{border-color:#1f5e43}.mts-ed-lbl{font-size:12px;color:#9fb0c8}.mts-ed-val{font-size:20px;font-weight:700;color:#fff;margin-top:4px}.mts-ed-bar{display:grid;grid-template-columns:1.35fr .9fr;gap:8px;margin:10px 0}.mts-ed-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mts-ed-tab{padding:7px 11px;border-radius:999px;border:1px solid #2c3e58;background:#152033;color:#dce6f5;font-size:12px;cursor:pointer}.mts-ed-tab.active{background:#2563eb;border-color:#2563eb;color:#fff}.mts-ed-row{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#121b2b;border:1px solid #253449;border-radius:12px;padding:12px;margin-bottom:8px}.mts-ed-badge{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;background:#133827;color:#34d399}.mts-ed-badge.pend{background:#3b2d12;color:#fbbf24}.mts-ed-form{display:grid;gap:8px;margin-top:12px}.mts-ed-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mts-ed-form input,.mts-ed-form select,.mts-ed-bar input,.mts-ed-bar select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid #2b3c54;background:#0f1726;color:#e5edf8;font-size:13px;box-sizing:border-box}.mts-ed-submit{width:100%;padding:12px;border:0;border-radius:10px;background:#16a34a;color:#fff;font-weight:700;font-size:14px;cursor:pointer}";if(!css.parentNode)document.head.appendChild(css);let busy=false,timer=0,lastSig="";const sync=()=>{if(busy)return;const sh=document.getElementById("mts-owner-clean-shell");if(!sh||document.querySelector("#mts-kpi-modal-backdrop.open"))return;busy=true;try{const entries=getEntries();const eSum=entries.reduce((a,b)=>a+Number(b.amount||0),0);const pSum=rd(K.py,[]).reduce((a,b)=>a+Number(b.amount||0),0);const wCnt=getW().length;const sig=wCnt+"|"+eSum+"|"+pSum;if(sig===lastSig)return;sh.querySelectorAll("button,div").forEach(el=>{if(el.closest("#mts-kpi-modal-backdrop")||el.offsetHeight>180)return;const t=(el.textContent||"").toLowerCase();const n=[...el.querySelectorAll("b,strong,span,div")].find(x=>x.children.length===0&&/^[₹\s]*[\d,]+$/.test(x.textContent.trim()));if(!n)return;const val=t.includes("total earning")&&!t.includes("total workers")&&eSum?inr(eSum):t.includes("paid amount")&&!t.includes("total workers")&&pSum?inr(pSum):t.includes("total workers")&&!t.includes("total earning")&&wCnt?String(wCnt):"";if(val&&n.textContent.trim()!==val)n.textContent=val});lastSig=sig}finally{setTimeout(()=>{busy=false},200)}};const sched=()=>{clearTimeout(timer);timer=setTimeout(sync,400)};const ensure=()=>{let bd=document.getElementById("mts-kpi-modal-backdrop");if(!bd){bd=document.createElement("div");bd.id="mts-kpi-modal-backdrop";bd.innerHTML="<div id=mts-kpi-modal-panel></div>";document.body.appendChild(bd)}bd.onclick=e=>{if(e.target===bd)bd.classList.remove("open")};return bd};const draw=()=>{if(!st.kind)return;const bd=ensure(),pnl=document.getElementById("mts-kpi-modal-panel");bd.classList.add("open");pnl.dataset.kind=st.kind;if(st.kind==="workers"){const ov=rd(K.ov,{});const list=getW().map((w,i)=>{const id=String(w.id||w.name||i);return{id,name:w.name||"Worker",status:norm(ov[id]||w.status)}});const ap=list.filter(x=>x.status==="approved").length,pe=list.filter(x=>x.status==="pending").length,su=list.filter(x=>x.status==="suspended").length;const vis=st.wTab==="all"?list:list.filter(x=>x.status===st.wTab);pnl.innerHTML=`<div class=mts-kpi-head><h3>Total Workers (${list.length})</h3><button id=mts-kpi-close>Close</button></div><div class=mts-kpi-pills><div class=mts-kpi-pill><b>${ap}</b><span>Approved</span></div><div class=mts-kpi-pill><b>${pe}</b><span>Pending</span></div><div class=mts-kpi-pill><b>${su}</b><span>Suspended</span></div></div><div class=mts-kpi-tabs><button class="mts-kpi-tab ${st.wTab==="all"?"active":""}" data-wt="all">All (${list.length})</button><button class="mts-kpi-tab ${st.wTab==="approved"?"active":""}" data-wt="approved">Approved</button><button class="mts-kpi-tab ${st.wTab==="pending"?"active":""}" data-wt="pending">Pending</button><button class="mts-kpi-tab ${st.wTab==="suspended"?"active":""}" data-wt="suspended">Suspended</button></div><div class=mts-kpi-list>${vis.map(w=>{const act=w.status!=="suspended";return`<div class=mts-kpi-row><div><b>${w.name}</b><div class=mts-kpi-sub>${w.id}</div></div><div class=mts-worker-actions><span class="mts-status-badge ${act?"":"is-suspended"}">${act?"ACTIVE":"DEACTIVATED"}</span><button class="mts-toggle-btn ${act?"":"activate"}" data-wid="${w.id}">${act?"Deactivate":"Activate"}</button></div></div>`}).join("")}</div>`;pnl.querySelectorAll("[data-wt]").forEach(b=>b.onclick=()=>{st.wTab=b.dataset.wt;draw()});pnl.querySelectorAll("[data-wid]").forEach(b=>b.onclick=()=>{const id=b.dataset.wid;ov[id]=norm(ov[id]||"approved")==="suspended"?"approved":"suspended";wr(K.ov,ov);lastSig="";draw();sched()})}else if(st.kind==="earning"){const all=getEntries();const shopSales=all.filter(x=>x.type==="shopping").reduce((a,b)=>a+Number(b.amount||0),0);const totalSales=all.reduce((a,b)=>a+Number(b.amount||0),0);const netProfit=all.reduce((a,b)=>a+Number(b.profit??b.amount??0),0);const received=all.filter(x=>x.status!=="pending").reduce((a,b)=>a+Number(b.amount||0),0);const pending=all.filter(x=>x.status==="pending").reduce((a,b)=>a+Number(b.amount||0),0);const q=st.q.trim().toLowerCase();const filtered=all.filter(x=>{if(st.filter==="shopping"&&x.type!=="shopping")return false;if(st.filter==="project"&&x.type==="shopping")return false;if(st.filter==="received"&&x.status==="pending")return false;if(st.filter==="pending"&&x.status!=="pending")return false;if(!q)return true;return String(x.name||"").toLowerCase().includes(q)||String(x.date||"").toLowerCase().includes(q)||String(x.type||"").toLowerCase().includes(q)});const grp=(keyFn)=>Object.entries(filtered.reduce((m,x)=>{const k=keyFn(x)||"Entry";if(!m[k])m[k]={amount:0,profit:0,count:0};m[k].amount+=Number(x.amount||0);m[k].profit+=Number(x.profit??x.amount??0);m[k].count+=1;return m},{}));const listHtml=(()=>{if(st.eTab==="product")return grp(x=>x.type==="shopping"?x.name:null).map(([k,v])=>`<div class=mts-ed-row><div><b>${k}</b><div class=mts-kpi-sub>Shopping • ${v.count} entry</div></div><div style="text-align:right"><b>${inr(v.amount)}</b><div class=mts-kpi-sub>Profit: ${inr(v.profit)}</div></div></div>`).join("")||"<div class=mts-ed-row><span>कोई Product एंट्री नहीं मिली।</span></div>";if(st.eTab==="project")return grp(x=>x.type!=="shopping"?x.name:null).map(([k,v])=>`<div class=mts-ed-row><div><b>${k}</b><div class=mts-kpi-sub>Project • ${v.count} entry</div></div><div style="text-align:right"><b>${inr(v.amount)}</b><div class=mts-kpi-sub>Profit: ${inr(v.profit)}</div></div></div>`).join("")||"<div class=mts-ed-row><span>कोई Project एंट्री नहीं मिली।</span></div>";if(st.eTab==="date")return grp(x=>x.date||today()).map(([k,v])=>`<div class=mts-ed-row><div><b>${k}</b><div class=mts-kpi-sub>${v.count} entry</div></div><div style="text-align:right"><b>${inr(v.amount)}</b><div class=mts-kpi-sub>Profit: ${inr(v.profit)}</div></div></div>`).join("")||"<div class=mts-ed-row><span>कोई Date एंट्री नहीं मिली।</span></div>";return filtered.slice().reverse().map(x=>{const isPend=x.status==="pending";return`<div class=mts-ed-row><div><b>${x.name}</b><div class=mts-kpi-sub>${x.date||today()} • ${(x.type||"shopping").toUpperCase()} • Profit: ${inr(x.profit??x.amount??0)}</div></div><div style="text-align:right"><b>${inr(x.amount)}</b><div><span class="mts-ed-badge ${isPend?"pend":""}">${isPend?"PENDING":"RECEIVED"}</span></div></div></div>`}).join("")||"<div class=mts-ed-row><span>अभी कोई एंट्री नहीं मिली।</span></div>"})();pnl.innerHTML=`<div class=mts-kpi-head><h3>Total Earning Details</h3><button id=mts-kpi-close>Close</button></div><div class=mts-ed-grid><div class="mts-ed-card hi"><div class=mts-ed-lbl>Shopping बिक्री (Sales)</div><div class=mts-ed-val>${inr(shopSales)}</div></div><div class="mts-ed-card ok"><div class=mts-ed-lbl>असली मुनाफा (Net Profit)</div><div class=mts-ed-val>${inr(netProfit)}</div></div><div class=mts-ed-card><div class=mts-ed-val>${inr(totalSales)}</div><div class=mts-ed-lbl>Total Sales</div></div><div class=mts-ed-card><div class=mts-ed-val>${inr(received)}</div><div class=mts-ed-lbl>Total Received</div></div><div class=mts-ed-card><div class=mts-ed-val>${inr(pending)}</div><div class=mts-ed-lbl>Pending Payments</div></div><div class=mts-ed-card><div class=mts-ed-val>${inr(totalSales)}</div><div class=mts-ed-lbl>Total Earning</div></div></div><div class=mts-ed-bar><input id=mts-ed-q placeholder="Search Product / Project / Date..." value="${st.q.replace(/"/g,"&quot;")}"><select id=mts-ed-f><option value="all" ${st.filter==="all"?"selected":""}>All Filter</option><option value="shopping" ${st.filter==="shopping"?"selected":""}>Shopping Only</option><option value="project" ${st.filter==="project"?"selected":""}>Project Only</option><option value="received" ${st.filter==="received"?"selected":""}>Received</option><option value="pending" ${st.filter==="pending"?"selected":""}>Pending</option></select></div><div class=mts-ed-tabs><button class="mts-ed-tab ${st.eTab==="tx"?"active":""}" data-et="tx">Transaction History</button><button class="mts-ed-tab ${st.eTab==="product"?"active":""}" data-et="product">Product-wise</button><button class="mts-ed-tab ${st.eTab==="project"?"active":""}" data-et="project">Project-wise</button><button class="mts-ed-tab ${st.eTab==="date"?"active":""}" data-et="date">Date-wise</button></div><div class=mts-kpi-list>${listHtml}</div><form class=mts-ed-form id=mts-ed-f><div class=mts-ed-2><select name=type><option value="shopping" ${st.type==="shopping"?"selected":""}>Shopping (Product)</option><option value="project" ${st.type==="project"?"selected":""}>Project</option></select><input name=name placeholder="Product / Project नाम" required></div><div class=mts-ed-2><input name=amount type=number min=1 placeholder="रकम (₹)" required><input name=profit type=number min=0 placeholder="असली Profit (₹)" required></div><div class=mts-ed-2><select name=status><option value="received" ${st.status==="received"?"selected":""}>Received</option><option value="pending" ${st.status==="pending"?"selected":""}>Pending</option></select><input name=date type=date value="${st.date||today()}" required></div><button class=mts-ed-submit>+ Add Earning Entry</button></form>`;pnl.querySelector("#mts-ed-q").oninput=e=>{st.q=e.target.value;draw()};pnl.querySelector("#mts-ed-f").onchange=e=>{st.filter=e.target.value;draw()};pnl.querySelectorAll("[data-et]").forEach(b=>b.onclick=()=>{st.eTab=b.dataset.et;draw()});pnl.querySelector("#mts-ed-f").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const amt=Number(f.get("amount")||0);const prf=Number(f.get("profit")??amt);const item={id:"ed-"+Date.now(),type:String(f.get("type")||"shopping"),name:String(f.get("name")||"").trim(),amount:amt,profit:prf,status:String(f.get("status")||"received"),date:String(f.get("date")||today())};const next=[...all,item];wr(K.ed,next);wr(K.tx,next.map(x=>({id:x.id,workerName:x.name,name:x.name,amount:x.amount,profit:x.profit,status:x.status,sourceType:x.type,date:x.date})));st.type=item.type;st.status=item.status;st.date=item.date;lastSig="";draw();sched()}}else{const py=rd(K.py,[]);const sum=py.reduce((a,b)=>a+Number(b.amount||0),0);pnl.innerHTML=`<div class=mts-kpi-head><h3>Paid Amount (${inr(sum)})</h3><button id=mts-kpi-close>Close</button></div><div class=mts-kpi-list>${py.length?py.slice().reverse().map(p=>`<div class=mts-kpi-row><div><b>${p.workerName||"Worker"}</b><div class=mts-kpi-sub>${p.date||""} • ${p.txnId||""}</div></div><b>${inr(p.amount)}</b></div>`).join(""): "<div class=mts-kpi-row><span>अभी कोई भुगतान दर्ज नहीं है।</span></div>"}</div><form class=mts-kpi-form id=mts-pay-f><input name=worker placeholder="Worker नाम" required><input name=amount type=number min=1 placeholder="भुगतान राशि (₹)" required><input name=txn placeholder="UTR / Txn ID" required><button class=mts-kpi-submit>+ Record Payout</button></form>`;pnl.querySelector("#mts-pay-f").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);wr(K.py,[...py,{id:"py-"+Date.now(),workerName:String(f.get("worker")||"").trim(),amount:Number(f.get("amount")||0),txnId:String(f.get("txn")||"").trim(),date:today()}]);lastSig="";draw();sched()}}document.getElementById("mts-kpi-close").onclick=()=>bd.classList.remove("open")};document.addEventListener("click",e=>{const sh=document.getElementById("mts-owner-clean-shell");if(!sh||e.target.closest("#mts-kpi-modal-panel"))return;const box=e.target.closest("button,div");if(!box||!sh.contains(box)||box.offsetHeight>190)return;const t=(box.textContent||"").toLowerCase();const k=t.includes("total workers")&&!t.includes("total earning")?"workers":t.includes("total earning")&&!t.includes("paid amount")?"earning":t.includes("paid amount")&&!t.includes("total workers")?"paid":"";if(!k)return;e.preventDefault();e.stopPropagation();st.kind=k;draw()},true);const mo=new MutationObserver(muts=>{if(busy)return;if(muts.some(m=>[...m.addedNodes,...m.removedNodes].some(n=>n.nodeType===1&&n.id!=="mts-kpi-modal-backdrop"&&!n.closest?.("#mts-kpi-modal-backdrop"))))sched()});window.addEventListener("load",()=>{const sh=document.getElementById("mts-owner-clean-shell");if(sh){mo.observe(sh,{childList:true});sched()}})})();
-
-// === MTS_SEED_500_FIX ===
-(()=>{
-  const EK = "mts_owner_earning_entries_v1";
-  const TK = "mts_owner_earning_tx_v1";
-  const seed = [{id:"seed-1",type:"shopping",name:"वीडियो एडिटिंग कैसे सीखें (PDF Guide)",amount:500,profit:500,status:"received",date:"2026-12-29"}];
-  try {
-    const cur = JSON.parse(localStorage.getItem(EK) || "null");
-    if (!Array.isArray(cur) || cur.length === 0) {
-      localStorage.setItem(EK, JSON.stringify(seed));
-      localStorage.setItem(TK, JSON.stringify(seed.map(x=>({id:x.id,workerName:x.name,name:x.name,amount:x.amount,profit:x.profit,status:x.status,sourceType:x.type,date:x.date}))));
+/* MTS_ADD_PHOTO_AND_VIDEOS_V1 */
+(() => {
+  const MAX_MB = 1.5;
+  function bindOwnerExtras() {
+    const dash = document.getElementById("owner-dashboard-screen");
+    if (!dash) return;
+    if (!document.getElementById("owner-photo-input")) {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = "image/*";
+      inp.id = "owner-photo-input";
+      inp.style.display = "none";
+      dash.appendChild(inp);
     }
-  } catch {}
-  const paintCard = () => {
-    const sh = document.getElementById("mts-owner-clean-shell");
-    if (!sh) return;
-    let sum = 500;
-    try {
-      const arr = JSON.parse(localStorage.getItem(EK) || "[]");
-      if (Array.isArray(arr) && arr.length) sum = arr.reduce((a,b)=>a+Number(b.amount||0),0);
-    } catch {}
-    const target = "₹" + Number(sum).toLocaleString("en-IN");
-    sh.querySelectorAll("button,div").forEach(el=>{
-      if (el.closest("#mts-kpi-modal-backdrop") || el.offsetHeight > 180) return;
-      const t = (el.textContent || "").toLowerCase();
-      if (!t.includes("total earning") || t.includes("total workers")) return;
-      const n = [...el.querySelectorAll("b,strong,span,div")].find(x=>x.children.length===0 && /^[₹\s]*[\d,]+$/.test(x.textContent.trim()));
-      if (n && n.textContent.trim() !== target) n.textContent = target;
-    });
-  };
-  setTimeout(paintCard, 300);
-  setTimeout(paintCard, 1200);
-  document.addEventListener("click", ()=>setTimeout(paintCard, 150), true);
-})();
-
-// === MTS_LOCK_500_V1 ===
-(()=>{
-  const EK = "mts_owner_earning_entries_v1";
-  const getTarget = () => {
-    let sum = 500;
-    try {
-      const arr = JSON.parse(localStorage.getItem(EK) || "[]");
-      if (Array.isArray(arr) && arr.length) sum = arr.reduce((a,b)=>a+Number(b.amount||0),0);
-    } catch {}
-    return "₹" + Number(sum).toLocaleString("en-IN");
-  };
-  let busy = false;
-  const lockCard = () => {
-    if (busy) return;
-    const sh = document.getElementById("mts-owner-clean-shell");
-    if (!sh) return;
-    busy = true;
-    try {
-      const target = getTarget();
-      sh.querySelectorAll("button,div").forEach(el=>{
-        if (el.closest("#mts-kpi-modal-backdrop") || el.offsetHeight > 180) return;
-        const t = (el.textContent || "").toLowerCase();
-        if (!t.includes("total earning") || t.includes("total workers")) return;
-        const n = [...el.querySelectorAll("b,strong,span,div")].find(x=>x.children.length===0 && /^[₹\s]*[\d,]+$/.test(x.textContent.trim()));
-        if (n && n.textContent.trim() !== target) n.textContent = target;
+    const prof = dash.querySelector(".mts-profile-card, .owner-profile-card, [id*=\"profile\"]");
+    if (prof && !document.getElementById("mts-photo-upload-btn")) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "mts-photo-upload-btn";
+      btn.textContent = "Upload Photo";
+      btn.style.cssText = "margin-left:auto;padding:6px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer;";
+      btn.addEventListener("click", () => document.getElementById("owner-photo-input")?.click());
+      prof.appendChild(btn);
+    }
+    const inp = document.getElementById("owner-photo-input");
+    if (inp && !inp.dataset.mtsBound) {
+      inp.dataset.mtsBound = "1";
+      inp.addEventListener("change", () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        if (file.size > MAX_MB * 1024 * 1024) {
+          toast("Photo 1.5 MB se kam rakhein.");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          try { localStorage.setItem("mts_owner_photo_v1", dataUrl); } catch (_) {}
+          applySavedPhoto(dataUrl);
+          toast("Profile photo update ho gayi.");
+        };
+        reader.readAsDataURL(file);
       });
-    } finally {
-      queueMicrotask(()=>{ busy = false; });
     }
-  };
-  const start = () => {
-    const sh = document.getElementById("mts-owner-clean-shell");
-    if (!sh || sh._mts500Obs) return;
-    sh._mts500Obs = true;
-    lockCard();
-    const mo = new MutationObserver(()=>lockCard());
-    mo.observe(sh, {childList:true, subtree:true, characterData:true});
-    setInterval(lockCard, 1200);
-  };
-  [100, 400, 1000, 2200].forEach(d=>setTimeout(start, d));
-  window.addEventListener("load", start);
+    const saved = (() => { try { return localStorage.getItem("mts_owner_photo_v1") || ""; } catch (_) { return ""; } })();
+    if (saved) applySavedPhoto(saved);
+
+    if (typeof ensureOwnerVideoSection === "function") ensureOwnerVideoSection();
+    const vidSec = document.getElementById("owner-videos-section");
+    if (vidSec) {
+      vidSec.classList.remove("hidden");
+      vidSec.style.display = "block";
+    }
+    const nav = dash.querySelector(".mts-bottom-nav, nav");
+    if (nav && !nav.querySelector("[data-mts-vid-tab]")) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.mtsVidTab = "1";
+      b.innerHTML = "<span>🎬</span><span>Videos</span>";
+      b.style.cssText = "border:0;background:transparent;font-size:12px;color:#475569;display:flex;flex-direction:column;align-items:center;gap:2px;";
+      b.addEventListener("click", () => {
+        const sec = document.getElementById("owner-videos-section");
+        if (sec) {
+          sec.classList.remove("hidden");
+          sec.style.display = "block";
+          sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+      nav.appendChild(b);
+    }
+  }
+  function applySavedPhoto(src) {
+    if (!src) return;
+    document.querySelectorAll("#mts-av, .mts-avatar, #owner-avatar-preview, .owner-avatar img").forEach(el => {
+      if (el.tagName === "IMG") { el.src = src; }
+      else { el.innerHTML = `<img src="${src}" alt="Gangadhar" style="width:100%;height:100%;border-radius:50%;object-fit:cover;" />`; }
+    });
+  }
+  setInterval(bindOwnerExtras, 1200);
+  if (document.readyState !== "loading") bindOwnerExtras();
+  else document.addEventListener("DOMContentLoaded", bindOwnerExtras);
 })();
 
-// === MTS_MANAGE_WORKER_V1 ===
-(()=>{
-  const K = {
-    wk: "mts_owner_workers_v1",
-    ov: "mts_worker_status_overrides_v1",
-    tx: "mts_owner_earning_tx_v1",
-    ed: "mts_owner_earning_entries_v1",
-    as: "mts_worker_assignments_v1",
-    rp: "mts_worker_reports_v1"
-  };
-  const rd = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v ?? f; } catch { return f; } };
-  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-  const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
-  const norm = x => {
-    const t = String(x || "").toLowerCase();
-    if (t.includes("susp") || t.includes("deact")) return "suspended";
-    if (t.includes("pend") || t.includes("req")) return "pending";
-    return "approved";
-  };
-  const seedWorkers = () => {
-    const cur = rd(K.wk, null);
-    if (Array.isArray(cur) && cur.length) return cur;
-    const base = [{
-      id: "HgrDKS5sfAMogjVvzXihrX4JJE23",
-      name: "Test Worker",
-      email: "worker@teleconnect.in",
-      phone: "9876543210",
-      bank: "HDFC Bank • XXXX4321",
-      ifsc: "HDFC0001234",
-      status: "approved"
-    }];
-    wr(K.wk, base);
-    return base;
-  };
-  const state = { tab: "all", q: "", selId: null, detailTab: "profile" };
+/* MTS_PHOTO_VID_FORCE_V2 */
+(() => {
+  const MAX_MB = 1.5;
+  function applySavedPhoto(src) {
+    if (!src) return;
+    document.querySelectorAll("#mts-av, .mts-avatar, #owner-avatar-preview, .owner-avatar img, [id*=\"owner-avatar\"], [class*=\"owner-avatar\"]").forEach(el => {
+      if (el.tagName === "IMG") {
+        el.src = src;
+      } else {
+        el.innerHTML = `<img src="${src}" alt="Gangadhar" style="width:56px;height:56px;border-radius:50%;object-fit:cover;" />`;
+      }
+    });
+    const prev = document.getElementById("mts-owner-photo-thumb");
+    if (prev) prev.src = src;
+  }
 
-  const css = document.getElementById("mts-mw-css") || document.createElement("style");
-  css.id = "mts-mw-css";
-  css.textContent = `
-    #mts-mw-backdrop{position:fixed;inset:0;background:rgba(2,6,23,.78);display:none;align-items:center;justify-content:center;z-index:9999;padding:12px}
-    #mts-mw-backdrop.open{display:flex}
-    #mts-mw-panel{width:100%;max-width:560px;max-height:90vh;overflow:auto;background:#0b1322;border:1px solid #26364d;border-radius:16px;padding:14px;color:#e5edf8;box-sizing:border-box}
-    .mts-mw-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
-    .mts-mw-head h3{margin:0;font-size:17px}
-    .mts-mw-close{padding:6px 12px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#fff;cursor:pointer}
-    .mts-mw-bar{display:grid;grid-template-columns:1fr auto;gap:8px;margin-bottom:10px}
-    .mts-mw-bar input,.mts-mw-form input,.mts-mw-form select{width:100%;padding:9px 11px;border-radius:10px;border:1px solid #2b3c54;background:#0f1726;color:#e5edf8;font-size:13px;box-sizing:border-box}
-    .mts-mw-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-    .mts-mw-tab{padding:6px 11px;border-radius:999px;border:1px solid #2c3e58;background:#152033;color:#dce6f5;font-size:12px;cursor:pointer}
-    .mts-mw-tab.active{background:#2563eb;border-color:#2563eb;color:#fff}
-    .mts-mw-card{background:#121b2b;border:1px solid #253449;border-radius:12px;padding:11px;margin-bottom:8px}
-    .mts-mw-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-    .mts-mw-sub{font-size:12px;color:#9fb0c8;margin-top:2px}
-    .mts-mw-badge{padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700}
-    .mts-mw-badge.approved{background:#133827;color:#34d399}
-    .mts-mw-badge.pending{background:#3b2d12;color:#fbbf24}
-    .mts-mw-badge.suspended{background:#3f161d;color:#fb7185}
-    .mts-mw-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-    .mts-mw-btn{padding:6px 10px;border-radius:8px;border:1px solid #334155;background:#17253b;color:#fff;font-size:12px;cursor:pointer}
-    .mts-mw-btn.ok{background:#15803d;border-color:#15803d}
-    .mts-mw-btn.warn{background:#b91c1c;border-color:#b91c1c}
-    .mts-mw-form{display:grid;gap:8px;background:#101929;border:1px solid #233349;border-radius:12px;padding:10px;margin-top:10px}
-    .mts-mw-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  `;
-  if (!css.parentNode) document.head.appendChild(css);
+  function forceOwnerExtras() {
+    const dash = document.getElementById("owner-dashboard-screen");
+    if (!dash) return;
 
-  const ensure = () => {
-    let bd = document.getElementById("mts-mw-backdrop");
-    if (!bd) {
-      bd = document.createElement("div");
-      bd.id = "mts-mw-backdrop";
-      bd.innerHTML = "<div id=mts-mw-panel></div>";
-      document.body.appendChild(bd);
+    if (!document.getElementById("owner-photo-input")) {
+      const inp = document.createElement("input");
+      inp.type = "file";
+      inp.accept = "image/*";
+      inp.id = "owner-photo-input";
+      inp.style.display = "none";
+      dash.appendChild(inp);
     }
-    bd.onclick = e => { if (e.target === bd) bd.classList.remove("open"); };
-    return bd;
-  };
 
-  const getAllWorkers = () => {
-    const ov = rd(K.ov, {});
-    return seedWorkers().map((w, i) => {
-      const id = String(w.id || w.phone || w.name || i);
-      const st = norm(ov[id] || w.status);
-      return {
-        id,
-        name: w.name || "Worker",
-        email: w.email || "",
-        phone: w.phone || "",
-        bank: w.bank || "",
-        ifsc: w.ifsc || "",
-        status: st
-      };
-    });
-  };
-
-  const setStatus = (id, nextStatus) => {
-    const ov = rd(K.ov, {});
-    ov[id] = nextStatus;
-    wr(K.ov, ov);
-    const list = seedWorkers().map((w, i) => {
-      const wid = String(w.id || w.phone || w.name || i);
-      return wid === id ? { ...w, status: nextStatus } : w;
-    });
-    wr(K.wk, list);
-  };
-
-  const workerEarning = (w) => {
-    const tx = rd(K.tx, []);
-    const ed = rd(K.ed, []);
-    const all = [...tx, ...ed];
-    return all
-      .filter(x => {
-        const key = String(x.workerName || x.name || "").toLowerCase();
-        return key && (key === w.name.toLowerCase() || key.includes(w.name.toLowerCase()));
-      })
-      .reduce((a, b) => a + Number(b.amount || 0), 0);
-  };
-
-  const render = () => {
-    const bd = ensure();
-    const pnl = document.getElementById("mts-mw-panel");
-    bd.classList.add("open");
-
-    const all = getAllWorkers();
-    const ov = rd(K.ov, {});
-    const assigns = rd(K.as, {});
-    const reports = rd(K.rp, {});
-
-    if (state.selId) {
-      const w = all.find(x => x.id === state.selId);
-      if (!w) { state.selId = null; return render(); }
-      const wProj = assigns[w.id] || [];
-      const wRep = reports[w.id] || [];
-      const earn = workerEarning(w);
-      pnl.innerHTML = `
-        <div class="mts-mw-head">
-          <h3>${w.name} <span class="mts-mw-badge ${w.status}">${w.status.toUpperCase()}</span></h3>
-          <div>
-            <button class="mts-mw-close" id="mts-mw-back">Back</button>
-            <button class="mts-mw-close" id="mts-mw-close">Close</button>
-          </div>
+    let bar = document.getElementById("mts-owner-extras-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "mts-owner-extras-bar";
+      bar.style.cssText = "display:flex;align-items:center;gap:10px;padding:10px 12px;margin:10px 0;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;";
+      bar.innerHTML = `
+        <img id="mts-owner-photo-thumb" alt="Gangadhar" style="width:44px;height:44px;border-radius:50%;object-fit:cover;background:#e2e8f0;" />
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;color:#0f172a;font-size:14px;">Gangadhar</div>
+          <div style="font-size:12px;color:#475569;">Profile Photo</div>
         </div>
-        <div class="mts-mw-tabs">
-          <button class="mts-mw-tab ${state.detailTab==="profile"?"active":""}" data-dt="profile">Profile & Bank</button>
-          <button class="mts-mw-tab ${state.detailTab==="project"?"active":""}" data-dt="project">Project (${wProj.length})</button>
-          <button class="mts-mw-tab ${state.detailTab==="report"?"active":""}" data-dt="report">Earning & Reports</button>
-        </div>
-        ${state.detailTab === "profile" ? `
-          <div class="mts-mw-card">
-            <div><b>ID:</b> ${w.id}</div>
-            <div class="mts-mw-sub"><b>ईमेल:</b> ${w.email || "—"} • <b>मोबाइल:</b> ${w.phone || "—"}</div>
-            <div class="mts-mw-sub"><b>बैंक डिटेल:</b> ${w.bank || "—"} (${w.ifsc || "IFSC —"})</div>
-          </div>
-          <div class="mts-mw-actions">
-            ${w.status !== "approved" ? `<button class="mts-mw-btn ok" id="mts-mw-approve">${w.status==="suspended"?"Activate Worker":"Approve Worker"}</button>` : ""}
-            ${w.status !== "suspended" ? `<button class="mts-mw-btn warn" id="mts-mw-suspend">Suspend Worker</button>` : ""}
-          </div>
-        ` : state.detailTab === "project" ? `
-          <div class="mts-mw-card">
-            ${wProj.length ? wProj.map(p => `<div class="mts-mw-row" style="margin-bottom:6px"><div><b>${p.title}</b><div class="mts-mw-sub">${p.note || ""} • ${p.date || ""}</div></div><span class="mts-mw-badge approved">ASSIGNED</span></div>`).join("") : "<div class=mts-mw-sub>अभी कोई Project असाइन नहीं है।</div>"}
-          </div>
-          <form class="mts-mw-form" id="mts-mw-proj-f">
-            <b>नया Project दें</b>
-            <input name="title" placeholder="Project नाम (उदा. KYC Calling Batch)" required>
-            <input name="note" placeholder="निर्देश / टारगेट (वैकल्पिक)">
-            <button class="mts-mw-btn ok" type="submit">+ Assign Project</button>
-          </form>
-        ` : `
-          <div class="mts-mw-card">
-            <div><b>कुल कमाई:</b> ${inr(earn)}</div>
-            <div class="mts-mw-sub">Work Reports: ${wRep.length}</div>
-          </div>
-          <div class="mts-mw-card">
-            ${wRep.length ? wRep.slice().reverse().map(r => `<div style="margin-bottom:6px"><b>${r.title}</b><div class="mts-mw-sub">${r.date} • ${r.summary}</div></div>`).join("") : "<div class=mts-mw-sub>अभी कोई Work Report दर्ज नहीं है।</div>"}
-          </div>
-          <form class="mts-mw-form" id="mts-mw-rep-f">
-            <b>Work Report जोड़ें</b>
-            <input name="title" placeholder="Report शीर्षक" required>
-            <input name="summary" placeholder="काम का विवरण (Calls / Leads)" required>
-            <button class="mts-mw-btn" type="submit">+ Save Report</button>
-          </form>
-        `}
+        <button type="button" id="mts-photo-upload-btn" style="padding:7px 12px;border-radius:8px;border:1px solid #0f172a;background:#0f172a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Upload Photo</button>
+        
       `;
-      pnl.querySelector("#mts-mw-close").onclick = () => bd.classList.remove("open");
-      pnl.querySelector("#mts-mw-back").onclick = () => { state.selId = null; render(); };
-      pnl.querySelectorAll("[data-dt]").forEach(b => b.onclick = () => { state.detailTab = b.dataset.dt; render(); });
-      pnl.querySelector("#mts-mw-approve")?.addEventListener("click", () => { setStatus(w.id, "approved"); render(); });
-      pnl.querySelector("#mts-mw-suspend")?.addEventListener("click", () => { setStatus(w.id, "suspended"); render(); });
-      pnl.querySelector("#mts-mw-proj-f")?.addEventListener("submit", e => {
-        e.preventDefault();
-        const f = new FormData(e.target);
-        const cur = assigns[w.id] || [];
-        cur.push({ title: String(f.get("title")||"").trim(), note: String(f.get("note")||"").trim(), date: new Date().toISOString().slice(0,10) });
-        assigns[w.id] = cur;
-        wr(K.as, assigns);
-        render();
+      dash.insertBefore(bar, dash.firstChild);
+
+      bar.querySelector("#mts-photo-upload-btn")?.addEventListener("click", () => {
+        document.getElementById("owner-photo-input")?.click();
       });
-      pnl.querySelector("#mts-mw-rep-f")?.addEventListener("submit", e => {
-        e.preventDefault();
-        const f = new FormData(e.target);
-        const cur = reports[w.id] || [];
-        cur.push({ title: String(f.get("title")||"").trim(), summary: String(f.get("summary")||"").trim(), date: new Date().toISOString().slice(0,10) });
-        reports[w.id] = cur;
-        wr(K.rp, reports);
-        render();
+      bar.querySelector("#mts-jump-videos-btn")?.addEventListener("click", () => {
+        const sec = document.getElementById("owner-videos-section");
+        if (sec) {
+          sec.classList.remove("hidden");
+          sec.style.display = "block";
+          sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       });
-      return;
     }
 
-    const q = state.q.trim().toLowerCase();
-    const filtered = all.filter(w => {
-      if (state.tab !== "all" && w.status !== state.tab) return false;
-      if (!q) return true;
-      return [w.name, w.email, w.phone, w.id].some(v => String(v||"").toLowerCase().includes(q));
+    const inp = document.getElementById("owner-photo-input");
+    if (inp && !inp.dataset.mtsForceBound) {
+      inp.dataset.mtsForceBound = "1";
+      inp.addEventListener("change", () => {
+        const file = inp.files && inp.files[0];
+        if (!file) return;
+        if (file.size > MAX_MB * 1024 * 1024) {
+          if (typeof toast === "function") toast("Photo 1.5 MB se kam rakhein.");
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || "");
+          try { localStorage.setItem("mts_owner_photo_v1", dataUrl); } catch (_) {}
+          applySavedPhoto(dataUrl);
+          if (typeof toast === "function") toast("Profile photo update ho gayi.");
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const saved = (() => {
+      try { return localStorage.getItem("mts_owner_photo_v1") || ""; } catch (_) { return ""; }
+    })();
+    if (saved) applySavedPhoto(saved);
+
+    if (typeof ensureOwnerVideoSection === "function") {
+      ensureOwnerVideoSection();
+    }
+    const vidSec = document.getElementById("owner-videos-section");
+    if (vidSec) {
+      vidSec.classList.remove("hidden");
+      vidSec.style.display = "block";
+      if (vidSec.parentElement !== dash) dash.appendChild(vidSec);
+    }
+  }
+
+  setInterval(forceOwnerExtras, 1000);
+  if (document.readyState !== "loading") forceOwnerExtras();
+  else document.addEventListener("DOMContentLoaded", forceOwnerExtras);
+})();
+
+/* MTS_PRODUCTS_SWAP_V1 */
+(() => {
+  if (typeof window.__mtsProductsUnlocked === "undefined") window.__mtsProductsUnlocked = false;
+  const STORAGE_KEY = "mts_products_catalog_v1";
+  const DEFAULT_PRODUCTS = [
+    {
+      id: "ebook-mobile-skills",
+      title: "मोबाइल से डिजिटल स्किल्स कैसे सीखें (PDF eBook)",
+      price: "199",
+      desc: "लेखक: गंगाधर — मोबाइल से काम, कंटेंट और डिजिटल स्किल्स की प्रैक्टिकल गाइड।",
+      buyUrl: ""
+    }
+  ];
+
+  function loadProducts() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch (_) {}
+    return DEFAULT_PRODUCTS.slice();
+  }
+
+  function saveProducts(list) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (_) {}
+  }
+
+  function hidePayoutUI() {
+    const keywords = ["payment", "payout", "withdrawal", "withdraw"];
+    document.querySelectorAll("section, [id], button, a").forEach(el => {
+      const id = (el.id || "").toLowerCase();
+      const sec = (el.dataset && (el.dataset.ownerSection || el.dataset.workerSection || "")).toLowerCase();
+      const txt = (el.textContent || "").trim().toLowerCase();
+      const isMatch =
+        keywords.some(k => id.includes(k) || sec.includes(k)) ||
+        (el.tagName === "BUTTON" && txt.length <= 28 && keywords.some(k => txt.includes(k)));
+      if (isMatch && !el.closest("#mts-products-section")) {
+        el.dataset.mtsHiddenPayout = "1";
+        el.style.setProperty("display", "none", "important");
+      }
     });
-    const counts = {
-      all: all.length,
-      pending: all.filter(x=>x.status==="pending").length,
-      approved: all.filter(x=>x.status==="approved").length,
-      suspended: all.filter(x=>x.status==="suspended").length
-    };
+  }
 
-    pnl.innerHTML = `
-      <div class="mts-mw-head">
-        <h3>Manage Worker (${counts.all})</h3>
-        <button class="mts-mw-close" id="mts-mw-close">Close</button>
+  function renderProductsGrid(container, isOwner) {
+    const list = loadProducts();
+    container.innerHTML = list.map((p, idx) => `
+      <div style="border:1px solid #cbd5e1;border-radius:12px;padding:12px;background:#fff;display:grid;gap:6px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+          <strong style="font-size:14px;color:#0f172a;">${p.title}</strong>
+          <span style="font-weight:700;color:#0f172a;">₹${p.price}</span>
+        </div>
+        <div style="font-size:12px;color:#475569;">${p.desc || ""}</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" data-mts-buy="${idx}" style="padding:7px 12px;border-radius:8px;border:0;background:#16a34a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">Buy</button>
+          ${isOwner ? `<button type="button" data-mts-del-prod="${idx}" style="padding:7px 10px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;cursor:pointer;">Remove</button>` : ""}
+        </div>
       </div>
-      <div class="mts-mw-bar">
-        <input id="mts-mw-q" placeholder="नाम, ईमेल या मोबाइल से खोजें..." value="${state.q.replace(/"/g,"&quot;")}">
-        <span class="mts-mw-badge approved">Active: ${counts.approved}</span>
-      </div>
-      <div class="mts-mw-tabs">
-        <button class="mts-mw-tab ${state.tab==="all"?"active":""}" data-t="all">All (${counts.all})</button>
-        <button class="mts-mw-tab ${state.tab==="approved"?"active":""}" data-t="approved">Active (${counts.approved})</button>
-        <button class="mts-mw-tab ${state.tab==="suspended"?"active":""}" data-t="suspended">Suspended (${counts.suspended})</button>
-      </div>
-      <div>
-        ${filtered.length ? filtered.map(w => `
-          <div class="mts-mw-card">
-            <div class="mts-mw-row">
-              <div>
-                <b>${w.name}</b>
-                <div class="mts-mw-sub">${w.phone || "—"} • ${w.email || "—"}</div>
-                <div class="mts-mw-sub">बैंक: ${w.bank || "—"} • कमाई: ${inr(workerEarning(w))} • Projects: ${(assigns[w.id]||[]).length}</div>
-              </div>
-              <span class="mts-mw-badge ${w.status}">${w.status.toUpperCase()}</span>
-            </div>
-            <div class="mts-mw-actions">
-              <button class="mts-mw-btn" data-open="${w.id}">Profile & Reports</button>
-              ${w.status !== "approved" ? `<button class="mts-mw-btn ok" data-act="approved" data-id="${w.id}">${w.status==="suspended"?"Activate":"Approve"}</button>` : ""}
-              ${w.status !== "suspended" ? `<button class="mts-mw-btn warn" data-act="suspended" data-id="${w.id}">Suspend</button>` : ""}
-            </div>
+    `).join("");
+  }
+
+  function ensureProductsSection() {
+    const screens = [
+      document.getElementById("owner-dashboard-screen"),
+      document.getElementById("worker-dashboard-screen")
+    ].filter(Boolean);
+
+    screens.forEach(screen => {
+      const isOwner = screen.id === "owner-dashboard-screen";
+      let sec = screen.querySelector(".mts-products-section");
+      if (!sec) {
+        sec = document.createElement("section");
+        sec.id = isOwner ? "owner-products-section" : "worker-products-section";
+        sec.className = "mts-products-section dashboard-section";
+        sec.style.cssText = "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;display:grid;gap:10px;";
+        sec.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:15px;color:#0f172a;">Products</strong>
+            ${isOwner ? `<button type="button" data-mts-toggle-prod-form style="padding:6px 10px;border-radius:8px;border:1px solid #0f172a;background:#0f172a;color:#fff;font-size:12px;font-weight:700;cursor:pointer;">+ Add Product</button>` : ""}
           </div>
-        `).join("") : "<div class=mts-mw-card><div class=mts-mw-sub>कोई Worker नहीं मिला।</div></div>"}
-      </div>
-      <form class="mts-mw-form" id="mts-mw-add">
-      </form>
-    `;
+          ${isOwner ? `
+            <form data-mts-prod-form class="hidden" style="display:grid;gap:8px;">
+              <input type="text" name="title" placeholder="Product name" required style="padding:8px;border-radius:8px;border:1px solid #cbd5e1;" />
+              <input type="number" name="price" placeholder="Price (INR)" required style="padding:8px;border-radius:8px;border:1px solid #cbd5e1;" />
+              <input type="text" name="desc" placeholder="Short description" style="padding:8px;border-radius:8px;border:1px solid #cbd5e1;" />
+              <input type="url" name="buyUrl" placeholder="Optional Buy / Payment link" style="padding:8px;border-radius:8px;border:1px solid #cbd5e1;" />
+              <button type="submit" style="padding:8px 12px;border-radius:8px;border:0;background:#0f172a;color:#fff;font-weight:700;cursor:pointer;">Save Product</button>
+            </form>
+          ` : ""}
+          <div class="mts-products-grid" style="display:grid;gap:8px;"></div>
+        `;
+        screen.appendChild(sec);
 
-    pnl.querySelector("#mts-mw-close").onclick = () => bd.classList.remove("open");
-    pnl.querySelector("#mts-mw-q").oninput = e => { state.q = e.target.value; render(); };
-    pnl.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { state.tab = b.dataset.t; render(); });
-    pnl.querySelectorAll("[data-open]").forEach(b => b.onclick = () => { state.selId = b.dataset.open; state.detailTab = "profile"; render(); });
-    pnl.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { setStatus(b.dataset.id, b.dataset.act); render(); });
-    pnl.querySelector("#mts-mw-add").onsubmit = e => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      const id = "w-" + Date.now();
-      const item = {
-        id,
-        name: String(f.get("name") || "").trim(),
-        phone: String(f.get("phone") || "").trim(),
-        email: String(f.get("email") || "").trim(),
-        bank: String(f.get("bank") || "").trim(),
-        ifsc: String(f.get("ifsc") || "").trim(),
-        status: norm(f.get("status") || "pending")
-      };
-      const next = [...seedWorkers(), item];
-      wr(K.wk, next);
-      ov[id] = item.status;
-      wr(K.ov, ov);
-      render();
-    };
-  };
+        const form = sec.querySelector("[data-mts-prod-form]");
+        sec.querySelector("[data-mts-toggle-prod-form]")?.addEventListener("click", () => {
+          form?.classList.toggle("hidden");
+        });
+        form?.addEventListener("submit", e => {
+          e.preventDefault();
+          const fd = new FormData(form);
+          const next = loadProducts();
+          next.unshift({
+            id: "prod-" + Date.now(),
+            title: String(fd.get("title") || "").trim(),
+            price: String(fd.get("price") || "0").trim(),
+            desc: String(fd.get("desc") || "").trim(),
+            buyUrl: String(fd.get("buyUrl") || "").trim()
+          });
+          saveProducts(next);
+          form.reset();
+          form.classList.add("hidden");
+          renderProductsGrid(sec.querySelector(".mts-products-grid"), isOwner);
+          if (typeof toast === "function") toast("Product added.");
+        });
+
+        sec.addEventListener("click", e => {
+          const t = e.target;
+          const list = loadProducts();
+          if (t.dataset && t.dataset.mtsBuy !== undefined) {
+            const item = list[Number(t.dataset.mtsBuy)];
+            if (!item) return;
+            try {
+              const orders = JSON.parse(localStorage.getItem("mts_product_orders_v1") || "[]");
+              orders.unshift({ ...item, orderedAt: new Date().toISOString() });
+              localStorage.setItem("mts_product_orders_v1", JSON.stringify(orders));
+            } catch (_) {}
+            if (item.buyUrl) {
+              window.open(item.buyUrl, "_blank", "noopener");
+            } else {
+              const msg = encodeURIComponent(`Namaste, mujhe product buy karna hai: ${item.title} (₹${item.price})`);
+              window.open(`https://wa.me/?text=${msg}`, "_blank", "noopener");
+            }
+          } else if (t.dataset && t.dataset.mtsDelProd !== undefined) {
+            list.splice(Number(t.dataset.mtsDelProd), 1);
+            saveProducts(list);
+            renderProductsGrid(sec.querySelector(".mts-products-grid"), isOwner);
+          }
+        });
+      }
+
+      const grid = sec.querySelector(".mts-products-grid");
+      if (grid && !grid.dataset.mtsRendered) {
+        grid.dataset.mtsRendered = "1";
+        renderProductsGrid(grid, isOwner);
+      }
+
+      const nav = screen.querySelector(".mts-bottom-nav, nav");
+      if (nav && !nav.querySelector("[data-mts-products-tab]")) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.mtsProductsTab = "1";
+        b.innerHTML = "<span>🛍️</span><span>Products</span>";
+        b.style.cssText = "border:0;background:transparent;font-size:12px;color:#0f172a;display:flex;flex-direction:column;align-items:center;gap:2px;font-weight:700;";
+        b.addEventListener("click", () => {
+          sec.classList.remove("hidden");
+          sec.style.display = "grid";
+          sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        nav.appendChild(b);
+      }
+    });
+  }
+
+  function syncProductsSwap() {
+    hidePayoutUI();
+    const sec = document.getElementById("owner-products-section") || document.getElementById("worker-products-section");
+      if (!window.__mtsProductsUnlocked) {
+        if (sec) { sec.classList.add("hidden"); sec.style.setProperty("display", "none", "important"); }
+        return;
+      }
+      ensureProductsSection();
+  }
+
+  setInterval(syncProductsSwap, 1200);
+  if (document.readyState !== "loading") syncProductsSwap();
+  else document.addEventListener("DOMContentLoaded", syncProductsSwap);
+})();
+
+/* MTS_NAV_PRODUCTS_V3 */
+(() => {
+  const payKeys = ["payment", "payout", "withdrawal", "withdraw"];
+
+  function patchMenus() {
+    document.querySelectorAll("#owner-nav-menu .nav-item, #worker-nav-menu .nav-item").forEach(item => {
+      const secKey = (item.dataset.ownerSection || item.dataset.workerSection || "").toLowerCase();
+      const txt = (item.textContent || "").trim().toLowerCase();
+      if (payKeys.some(k => secKey.includes(k) || txt.includes(k))) {
+        item.dataset.mtsProductNav = "1";
+        item.textContent = "Products";
+      }
+    });
+
+    [
+      "owner-payment-form",
+      "owner-payment-history-tbody",
+      "owner-withdrawals-tbody",
+      "owner-withdrawal-process-card",
+      "worker-withdrawal-form",
+      "worker-withdrawals-tbody"
+    ].forEach(id => {
+      const el = document.getElementById(id);
+      const box = el ? (el.closest("section, .card, .dashboard-section") || el) : null;
+      if (box && !box.closest(".mts-products-section")) {
+        box.style.setProperty("display", "none", "important");
+      }
+    });
+  }
 
   document.addEventListener("click", e => {
-    const sh = document.getElementById("mts-owner-clean-shell");
-    if (!sh || e.target.closest("#mts-mw-panel")) return;
-    const target = e.target.closest("button,a,div");
-    if (!target || !sh.contains(target)) return;
-    const txt = (target.textContent || "").trim().toLowerCase();
-    if (txt === "manage worker" || (txt.startsWith("manage worker") && target.offsetHeight <= 180)) {
+    const item = e.target.closest("#owner-nav-menu .nav-item, #worker-nav-menu .nav-item");
+    if (!item || !item.dataset.mtsProductNav) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const isOwner = Boolean(item.closest("#owner-nav-menu"));
+    const screen = document.getElementById(isOwner ? "owner-dashboard-screen" : "worker-dashboard-screen");
+    const menu = document.getElementById(isOwner ? "owner-nav-menu" : "worker-nav-menu");
+    if (menu) menu.classList.add("hidden");
+
+    const prodSec = document.getElementById(isOwner ? "owner-products-section" : "worker-products-section");
+    if (screen && prodSec) {
+      screen.querySelectorAll("section.dashboard-section, [data-owner-section], [data-worker-section]").forEach(sec => {
+        if (sec !== prodSec && !sec.id.includes("videos") && !sec.id.includes("extras")) {
+          sec.style.setProperty("display", "none", "important");
+        }
+      });
+      prodSec.classList.remove("hidden");
+      prodSec.style.setProperty("display", "grid", "important");
+      prodSec.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, true);
+
+  setInterval(patchMenus, 1000);
+  if (document.readyState !== "loading") patchMenus();
+  else document.addEventListener("DOMContentLoaded", patchMenus);
+})();
+
+/* MTS_PRODUCTS_HARD_V4 */
+(() => {
+  const sync = () => {
+    try {
+      document.querySelectorAll("#owner-nav-menu .nav-item, #worker-nav-menu .nav-item, .mgmt-card").forEach(el => {
+        const sec = ((el.dataset && (el.dataset.ownerSection || el.dataset.workerSection)) || "").toLowerCase();
+        if (sec.includes("payment") || sec.includes("withdrawal")) {
+          el.dataset.ownerSection = el.dataset.ownerSection ? "owner-products-section" : el.dataset.ownerSection;
+          el.dataset.workerSection = el.dataset.workerSection ? "worker-products-section" : el.dataset.workerSection;
+          const lbl = el.querySelector(".mgmt-label");
+          if (lbl) lbl.textContent = "Products";
+          else if (!el.querySelector("svg, img")) el.textContent = "Products";
+        }
+      });
+      ["owner-payment-form", "owner-withdrawal-process-card", "worker-withdrawal-form"].forEach(id => {
+        const el = document.getElementById(id);
+        const card = el && (el.closest(".card, section") || el);
+        if (card) card.style.setProperty("display", "none", "important");
+      });
+      ["owner-dashboard-screen", "worker-dashboard-screen"].forEach(id => {
+        const screen = document.getElementById(id);
+        const prod = screen && screen.querySelector(".mts-products-section");
+        if (prod) {
+          prod.classList.remove("hidden");
+          prod.style.setProperty("display", "grid", "important");
+        }
+      });
+    } catch (_) {}
+  };
+  new MutationObserver(sync).observe(document.documentElement, { childList: true, subtree: true });
+  setInterval(sync, 1500);
+  sync();
+})();
+
+/* MTS_CLEAN_PRODUCTS_V6 */
+(() => {
+  const ITEMS = [
+    { title: "मोबाइल से डिजिटल स्किल्स कैसे सीखें (PDF eBook)", price: "199", desc: "लेखक: गंगाधर" }
+  ];
+  function mountProducts() {
+    ["owner-dashboard-screen", "worker-dashboard-screen"].forEach(id => {
+      const screen = document.getElementById(id);
+      if (!screen) return;
+      const isOwner = id === "owner-dashboard-screen";
+      const secId = isOwner ? "owner-products-section" : "worker-products-section";
+      let sec = document.getElementById(secId);
+      if (!sec) {
+        sec = document.createElement("section");
+        sec.id = secId;
+        sec.className = "dashboard-section hidden";
+        sec.style.cssText = "margin:12px 0;padding:12px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;display:grid;gap:10px;";
+        sec.innerHTML = '<strong style="font-size:15px;color:#0f172a;">Products</strong>' + ITEMS.map(p =>
+          '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<div><div style="font-weight:700;color:#0f172a;">' + p.title + ' — ₹' + p.price + '</div><div style="font-size:12px;color:#475569;">' + p.desc + '</div></div>' +
+          '<a href="https://wa.me/?text=' + encodeURIComponent("Namaste, mujhe buy karna hai: " + p.title + " (₹" + p.price + ")") + '" target="_blank" rel="noopener" style="padding:7px 12px;border-radius:8px;background:#16a34a;color:#fff;font-weight:700;text-decoration:none;font-size:12px;">Buy</a>' +
+          '</div>'
+        ).join("");
+        screen.appendChild(sec);
+      }
+      ["payments", "payment-history", "withdrawals"].forEach(k => {
+        const old = document.getElementById((isOwner ? "owner-" : "worker-") + k + "-section");
+        if (old) old.style.setProperty("display", "none", "important");
+      });
+    });
+  }
+  document.addEventListener("click", e => {
+    const btn = e.target.closest('[data-owner-section="owner-products-section"], [data-worker-section="worker-products-section"]');
+    if (!btn) return;
+    const isOwner = btn.hasAttribute("data-owner-section");
+    const screen = document.getElementById(isOwner ? "owner-dashboard-screen" : "worker-dashboard-screen");
+    const sec = document.getElementById(isOwner ? "owner-products-section" : "worker-products-section");
+    if (!screen || !sec) return;
+    screen.querySelectorAll("section.dashboard-section").forEach(s => { if (s !== sec) s.classList.add("hidden"); });
+    sec.classList.remove("hidden");
+    sec.style.setProperty("display", "grid", "important");
+  }, true);
+  if (document.readyState !== "loading") mountProducts();
+  else document.addEventListener("DOMContentLoaded", mountProducts);
+})();
+
+/* MTS_HIDE_PAYOUT_PAIR_V7 */
+(() => {
+  const matchPayout = (s = "") => /manages*payout|payouts?|payments?|withdraw/i.test(String(s));
+  const hideBoth = () => {
+    try {
+      document.querySelectorAll("button, a, span, div, section, .nav-item, .mgmt-card, .card").forEach(el => {
+        if (el.closest("#owner-products-section, #worker-products-section, .mts-products-section")) return;
+        const txt = (el.textContent || "").trim();
+        const id = (el.id || "").toLowerCase();
+        const isLeafOrAction = el.matches("button, a, span, .nav-item, .mgmt-card") && txt.length <= 40;
+        if ((isLeafOrAction && matchPayout(txt)) || matchPayout(id)) {
+          const target = el.matches("span") && /manages*payout/i.test(txt) && el.closest("button, a")
+            ? el.closest("button, a")
+            : el;
+          target.dataset.mtsHiddenPayoutPair = "1";
+          target.style.setProperty("display", "none", "important");
+        }
+      });
+    } catch (_) {}
+  };
+  setInterval(hideBoth, 800);
+  hideBoth();
+})();
+
+
+/* MTS_V11_TOGGLES */
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mts-toggle]");
+  if (!btn) return;
+  const targetId = btn.getAttribute("data-mts-toggle");
+  const panel = document.getElementById("mts-v11-drawer");
+  const vid = document.getElementById("mts-v11-video-box");
+  const prod = document.getElementById("mts-v11-product-box");
+  if (!panel || !vid || !prod) return;
+
+  const target = targetId === "video" ? vid : prod;
+  const other = targetId === "video" ? prod : vid;
+  const isOpen = !panel.classList.contains("hidden") && !target.classList.contains("hidden");
+
+  other.classList.add("hidden");
+  if (isOpen) {
+    target.classList.add("hidden");
+    panel.classList.add("hidden");
+  } else {
+    target.classList.remove("hidden");
+    panel.classList.remove("hidden");
+    panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+});
+
+/* MTS_V12_TOGGLES */
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mts-v12]");
+  if (!btn) return;
+  const kind = btn.getAttribute("data-mts-v12");
+  const drawer = document.getElementById("mts-v12-drawer");
+  const vid = document.getElementById("mts-v12-video-box");
+  const prod = document.getElementById("mts-v12-product-box");
+  if (!drawer || !vid || !prod) return;
+
+  const target = kind === "video" ? vid : prod;
+  const other = kind === "video" ? prod : vid;
+  const isOpen = !drawer.classList.contains("hidden") && !target.classList.contains("hidden");
+
+  other.classList.add("hidden");
+  if (isOpen) {
+    target.classList.add("hidden");
+    drawer.classList.add("hidden");
+  } else {
+    target.classList.remove("hidden");
+    drawer.classList.remove("hidden");
+    drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+});
+
+(() => {
+  const hideStrayVideos = () => {
+    const ownerScreen = document.getElementById("owner-dashboard-screen");
+    if (!ownerScreen) return;
+    ownerScreen.querySelectorAll("section, div").forEach((el) => {
+      if (el.closest("#mts-v12-drawer")) return;
+      if (el.id === "mts-v12-drawer" || el.classList.contains("mts-v12-boxes")) return;
+      const txt = (el.textContent || "").trim();
+      if (/^motivationals*videoss*management/i.test(txt) && el.querySelector("input, select, textarea")) {
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+  };
+  if (document.readyState !== "loading") hideStrayVideos();
+  else document.addEventListener("DOMContentLoaded", hideStrayVideos);
+  setTimeout(hideStrayVideos, 800);
+})();
+
+/* MTS_KILL_STRAY_VIDEO_GRID_JS */
+(() => {
+  const cleanStrayGrid = () => {
+    const owner = document.getElementById("owner-dashboard-screen");
+    if (!owner) return;
+    owner.querySelectorAll("section, div").forEach((el) => {
+      if (el.closest("#mts-v12-drawer")) return;
+      if (el.id === "mts-v12-drawer" || el.classList.contains("mts-v12-boxes")) return;
+      const t = (el.textContent || "").trim();
+      const hasForm = !!el.querySelector("input, textarea, select");
+      if (
+        hasForm &&
+        (/motivationals*videoss*management/i.test(t) || /adds*/s*edits*motivationals*video/i.test(t))
+      ) {
+        el.remove();
+      }
+    });
+  };
+  cleanStrayGrid();
+  new MutationObserver(cleanStrayGrid).observe(document.body, { childList: true, subtree: true });
+})();
+
+
+
+/* MTS_FIX_3_ISSUES_V1 */
+(function () {
+  function getVideoModal() {
+    let ov = document.getElementById("mts-video-modal-overlay");
+    if (ov) return ov;
+    ov = document.createElement("div");
+    ov.id = "mts-video-modal-overlay";
+    ov.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.72);z-index:2147483647;display:none;align-items:center;justify-content:center;padding:16px;";
+    ov.innerHTML = `
+      <div style="width:100%;max-width:420px;background:#ffffff;border-radius:16px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,0.35);">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <strong style="font-size:16px;color:#0f172a;">Upload Motivational Video</strong>
+          <button type="button" id="mts-vid-close" style="border:0;background:#e2e8f0;color:#0f172a;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;">✕</button>
+        </div>
+        <form id="mts-vid-modal-form" style="display:grid;gap:10px;">
+          <input id="mts-vid-title" type="text" placeholder="Video title" required style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;box-sizing:border-box;" />
+          <input id="mts-vid-url" type="url" placeholder="YouTube / MP4 link" required style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;box-sizing:border-box;" />
+          <select id="mts-vid-status" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;background:#fff;box-sizing:border-box;">
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </select>
+          <button type="submit" id="mts-vid-save-btn" style="border:0;background:#1d4ed8;color:#fff;padding:11px 14px;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer;">Save Video</button>
+          <div id="mts-vid-msg" style="font-size:13px;color:#0f766e;min-height:18px;"></div>
+        </form>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    ov.querySelector("#mts-vid-close").addEventListener("click", () => { ov.style.display = "none"; });
+    ov.addEventListener("click", (ev) => { if (ev.target === ov) ov.style.display = "none"; });
+
+    ov.querySelector("#mts-vid-modal-form").addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const btn = ov.querySelector("#mts-vid-save-btn");
+      const msgEl = ov.querySelector("#mts-vid-msg");
+      const title = ov.querySelector("#mts-vid-title").value.trim();
+      const url = ov.querySelector("#mts-vid-url").value.trim();
+      const status = ov.querySelector("#mts-vid-status").value;
+      if (!title || !url) return;
+      btn.disabled = true;
+      btn.textContent = "Saving...";
+      msgEl.style.color = "#0f766e";
+      msgEl.textContent = "";
+      try {
+        await addDoc(collection(db, "motivationalVideos"), { title, url, status, createdAt: serverTimestamp() });
+        ov.querySelector("#mts-vid-modal-form").reset();
+        msgEl.textContent = "Video saved successfully!";
+        if (typeof refreshOwnerData === "function") await refreshOwnerData();
+        setTimeout(() => { ov.style.display = "none"; msgEl.textContent = ""; }, 700);
+      } catch (err) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = err?.message || "Save failed.";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Save Video";
+      }
+    });
+    return ov;
+  }
+
+  function cleanProfileVideosRow() {
+    document.querySelectorAll("section, div").forEach((el) => {
+      if (el.id === "owner-videos-section") return;
+      const txt = (el.textContent || "");
+      const hasPhoto = !!el.querySelector('input[type="file"], [id*="avatar"], [id*="photo"], [class*="avatar"], [class*="profile"]');
+      if (hasPhoto && /videos/i.test(txt) && el.offsetHeight < 180) {
+        el.querySelectorAll("button, a, [data-section*='video'], [id*='video']").forEach((node) => {
+          if (/^videos?$/i.test((node.textContent || "").trim())) {
+            node.style.display = "none";
+          }
+        });
+      }
+    });
+  }
+
+  async function forceLogout() {
+    try {
+      if (typeof auth !== "undefined" && auth && typeof signOut === "function") {
+        await signOut(auth);
+      }
+    } catch (_) {}
+    try {
+      localStorage.clear();
+      sessionStorage.clear();
+    } catch (_) {}
+    const login = document.getElementById("login-screen") || document.getElementById("auth-screen");
+    const owner = document.getElementById("owner-dashboard-screen");
+    const worker = document.getElementById("worker-dashboard-screen");
+    if (owner) owner.classList.add("hidden");
+    if (worker) worker.classList.add("hidden");
+    if (login) login.classList.remove("hidden");
+    window.location.reload();
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("button, a, [role='button'], .mts-tile, .mts-nav-btn, .nav-item");
+    if (!el) return;
+    const text = (el.textContent || "").trim().toLowerCase();
+    const id = (el.id || "").toLowerCase();
+
+    // 1. Logout (Owner + Worker)
+    if (id.includes("logout") || id.includes("signout") || text === "logout" || text === "log out" || text === "sign out") {
       e.preventDefault();
       e.stopPropagation();
-      state.selId = null;
-      render();
-    }
-  }, true);
-})();
-
-
-// === MTS_WITHDRAWALS_SAFE_V1 ===
-(()=>{
-  const K = {
-    wk: "mts_owner_workers_v1",
-    wd: "mts_owner_withdrawals_v1",
-    py: "mts_owner_payouts_v1"
-  };
-  const rd = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v ?? f; } catch { return f; } };
-  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
-  const inr = n => "₹" + Number(n || 0).toLocaleString("en-IN");
-  const today = () => new Date().toISOString().slice(0, 10);
-
-  const getWithdrawals = () => {
-    const cur = rd(K.wd, null);
-    if (Array.isArray(cur)) return cur;
-    const base = [{
-      id: "wd-demo-1",
-      workerId: "HgrDKS5sfAMogjVvzXihrX4JJE23",
-      workerName: "Test Worker",
-      phone: "9876543210",
-      amount: 250,
-      bank: "HDFC Bank • XXXX4321",
-      ifsc: "HDFC0001234",
-      status: "pending",
-      requestedAt: today(),
-      utr: ""
-    }];
-    wr(K.wd, base);
-    return base;
-  };
-
-  const syncBank = (wId, wName, bank, ifsc) => {
-    if (!bank && !ifsc) return;
-    const list = rd(K.wk, []);
-    let hit = false;
-    const next = list.map((w, i) => {
-      const id = String(w.id || w.phone || w.name || i);
-      const match = (wId && id === String(wId)) || (wName && String(w.name || "").toLowerCase() === String(wName).toLowerCase());
-      if (!match) return w;
-      hit = true;
-      return { ...w, bank: bank || w.bank || "", ifsc: ifsc || w.ifsc || "" };
-    });
-    if (hit) wr(K.wk, next);
-  };
-
-  const renderWd = (pnl) => {
-    const list = getWithdrawals();
-    const workers = rd(K.wk, []);
-    const pending = list.filter(x => x.status === "pending");
-
-    let box = pnl.querySelector("#mts-mw-wd-box");
-    if (!box) {
-      box = document.createElement("div");
-      box.id = "mts-mw-wd-box";
-      pnl.appendChild(box);
-    }
-    [...pnl.children].forEach(el => {
-      if (el === box || el.classList.contains("mts-mw-head") || el.classList.contains("mts-mw-tabs")) {
-        el.style.display = "";
-      } else {
-        el.style.display = "none";
-      }
-    });
-    pnl.querySelectorAll(".mts-mw-tabs .mts-mw-tab").forEach(b => b.classList.toggle("active", b.dataset.t === "withdrawals"));
-
-    box.innerHTML = `
-      <div class="mts-mw-card">
-        <div class="mts-mw-row">
-          <div><b>Withdrawal Notifications <button type="button" class="mts-mw-btn" id="mts-wd-view-all" style="padding:4px 10px;font-size:11px;margin-left:8px;">View All</button></b><div class="mts-mw-sub">Pending: ${pending.length} • Total: ${list.length}</div></div>
-          <span class="mts-mw-badge ${pending.length ? "pending" : "approved"}">${pending.length ? pending.length + " NEW" : "CLEAR"}</span>
-        </div>
-      </div>
-      ${list.slice().reverse().map(w => `
-        <div class="mts-mw-card">
-          <div class="mts-mw-row">
-            <div>
-              <b>${w.workerName || "Worker"} • ${inr(w.amount)}</b>
-              <div class="mts-mw-sub">${w.phone || "—"} • ${w.requestedAt || today()}</div>
-              <div class="mts-mw-sub"><b>बैंक:</b> ${w.bank || "—"} • <b>IFSC:</b> ${w.ifsc || "—"}</div>
-              ${w.utr ? `<div class="mts-mw-sub">UTR: ${w.utr}</div>` : ""}
-            </div>
-            <span class="mts-mw-badge ${w.status === "paid" ? "approved" : w.status === "rejected" ? "suspended" : "pending"}">${String(w.status || "pending").toUpperCase()}</span>
-          </div>
-          ${w.status === "pending" ? `
-            <div class="mts-mw-actions">
-              <input data-utr="${w.id}" placeholder="UTR / Txn ID (वैकल्पिक)" style="flex:1;min-width:130px;padding:6px 9px;border-radius:8px;border:1px solid #2b3c54;background:#0f1726;color:#fff;font-size:12px">
-              <button class="mts-mw-btn ok" data-pay="${w.id}">Approve & Paid</button>
-              <button class="mts-mw-btn warn" data-rej="${w.id}">Reject</button>
-            </div>
-          ` : ""}
-        </div>
-      `).join("")}
-      
-    `;
-
-    box.querySelectorAll("[data-pay]").forEach(btn => btn.onclick = () => {
-      const id = btn.dataset.pay;
-      const utr = (box.querySelector('[data-utr="' + id + '"]')?.value || "").trim();
-      const arr = getWithdrawals();
-      const item = arr.find(x => x.id === id);
-      if (!item || item.status === "paid") return;
-      item.status = "paid";
-      item.utr = utr || ("UTR-" + Date.now().toString().slice(-6));
-      item.paidAt = today();
-      wr(K.wd, arr);
-      syncBank(item.workerId, item.workerName, item.bank, item.ifsc);
-      const payouts = rd(K.py, []);
-      payouts.push({ id: "pay-" + Date.now(), workerId: item.workerId, workerName: item.workerName, amount: Number(item.amount || 0), method: item.bank || "Bank Transfer", utr: item.utr, date: today(), source: "withdrawal" });
-      wr(K.py, payouts);
-      renderWd(pnl);
-      attachTab();
-    });
-
-    box.querySelectorAll("[data-rej]").forEach(btn => btn.onclick = () => {
-      const id = btn.dataset.rej;
-      const arr = getWithdrawals().map(x => x.id === id ? { ...x, status: "rejected", rejectedAt: today() } : x);
-      wr(K.wd, arr);
-      renderWd(pnl);
-      attachTab();
-    });
-
-  };
-
-  const attachTab = () => {
-    const pnl = document.getElementById("mts-mw-panel");
-    if (!pnl) return;
-    const tabs = pnl.querySelector(".mts-mw-tabs");
-    if (!tabs || !tabs.querySelector("[data-t]")) return;
-    const pending = getWithdrawals().filter(x => x.status === "pending").length;
-    let wTab = tabs.querySelector("[data-t='withdrawals']");
-    if (!wTab) {
-      wTab = document.createElement("button");
-      wTab.className = "mts-mw-tab";
-      wTab.dataset.t = "withdrawals";
-      wTab.onclick = () => renderWd(pnl);
-      tabs.appendChild(wTab);
-    }
-    wTab.textContent = "Withdrawals (" + pending + ")";
-    tabs.querySelectorAll("[data-t]").forEach(b => {
-      if (b.dataset.t === "withdrawals") return;
-      b.addEventListener("click", () => {
-        const box = pnl.querySelector("#mts-mw-wd-box");
-        if (box) box.style.display = "none";
-        [...pnl.children].forEach(el => { if (el !== box) el.style.display = ""; });
-      }, { once: true });
-    });
-  };
-
-  document.addEventListener("click", () => {
-    setTimeout(attachTab, 80);
-  });
-})();
-/* removed lockWorker */
-
-// === MTS_WD_VIEW_ALL_WORKER_FLOW ===
-(()=>{
-  const readAllWd=()=>{
-    const out=[];
-    try{
-      for(const k of Object.keys(localStorage)){
-        if(!/wd|withdraw/i.test(k))continue;
-        const v=JSON.parse(localStorage.getItem(k)||"null");
-        if(Array.isArray(v))out.push(...v);
-      }
-    }catch{}
-    const seen=new Set();
-    return out.filter(x=>{
-      if(!x||typeof x!=="object")return false;
-      const id=String(x.id||(x.workerName||x.name||"")+"|"+(x.amount||"")+"|"+(x.requestedAt||""));
-      if(seen.has(id))return false;
-      seen.add(id);
-      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
-    });
-  };
-
-  const renderWdAll=(panel)=>{
-    const btn=panel.querySelector("#mts-wd-view-all");
-    if(!btn)return;
-    let box=panel.querySelector("#mts-wd-all-box");
-    if(!box){
-      box=document.createElement("div");
-      box.id="mts-wd-all-box";
-      box.style.cssText="margin-top:10px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.28);font-size:12px;max-height:280px;overflow:auto;display:none;";
-      btn.parentElement.appendChild(box);
-    }
-    const rows=readAllWd();
-    box.innerHTML=rows.length
-      ? rows.map(r=>`<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16);line-height:1.45;">
-          <b>${r.workerName||r.name||"Worker"}</b> • ₹${r.amount||0} • <span>${String(r.status||"pending").toUpperCase()}</span><br>
-          <span>Phone: ${r.phone||"-"}</span><br>
-          <span>Bank/Account: ${r.bank||"-"} • IFSC: ${r.ifsc||"-"}</span>
-          ${r.utr?`<br><span>UTR: ${r.utr}</span>`:""}
-        </div>`).join("")
-      : `<div style="opacity:.75;">अभी कोई withdrawal notification नहीं है।</div>`;
-    return box;
-  };
-
-  const bindOwnerViewAll=()=>{
-    const btn=document.getElementById("mts-wd-view-all");
-    if(!btn||btn.dataset.bound)return;
-    btn.dataset.bound="1";
-    btn.onclick=()=>{
-      const panel=document.getElementById("mts-mw-panel")||btn.closest(".mts-mw-panel,section,div");
-      if(!panel)return;
-      const box=renderWdAll(panel);
-      if(!box)return;
-      const open=box.dataset.open==="1";
-      box.dataset.open=open?"0":"1";
-      box.style.display=open?"none":"block";
-      btn.textContent=open?"View All":"Hide";
-    };
-  };
-
-  const mountWorkerWdForm=()=>{
-    if(localStorage.getItem("mts_active_role")!=="worker")return;
-    const host=document.getElementById("worker-dashboard-screen");
-    if(!host||host.querySelector("#mts-worker-wd-card"))return;
-    const card=document.createElement("div");
-    card.id="mts-worker-wd-card";
-    card.style.cssText="margin:12px 0;padding:12px;border-radius:12px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.25);";
-    card.innerHTML=`
-      <div style="font-weight:700;margin-bottom:8px;">Withdrawal Request</div>
-      <div style="display:grid;gap:8px;">
-        <input id="mts-w-amount" type="number" min="1" placeholder="Amount (₹)">
-        <input id="mts-w-bank" type="text" placeholder="Bank / Account Number">
-        <input id="mts-w-ifsc" type="text" placeholder="IFSC Code">
-        <button type="button" id="mts-w-submit" class="mts-mw-btn">Send Withdrawal Request</button>
-        <div id="mts-w-msg" style="font-size:12px;opacity:.85;"></div>
-      </div>`;
-    host.appendChild(card);
-    card.querySelector("#mts-w-submit").onclick=()=>{
-      const amount=Number(card.querySelector("#mts-w-amount").value||0);
-      const bank=card.querySelector("#mts-w-bank").value.trim();
-      const ifsc=card.querySelector("#mts-w-ifsc").value.trim().toUpperCase();
-      const msg=card.querySelector("#mts-w-msg");
-      if(!amount||!bank||!ifsc){msg.textContent="Amount, Bank/Account और IFSC भरें।";return;}
-      const key="mts_withdrawals";
-      let arr=[];
-      try{arr=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(arr))arr=[];}catch{arr=[];}
-      arr.unshift({
-        id:"wd-"+Date.now(),
-        workerName:localStorage.getItem("mts_worker_name")||"Worker",
-        phone:localStorage.getItem("mts_worker_phone")||"",
-        amount,bank,ifsc,status:"pending",
-        requestedAt:new Date().toISOString().slice(0,10),utr:""
-      });
-      localStorage.setItem(key,JSON.stringify(arr));
-      msg.textContent="Withdrawal request भेज दी गई है।";
-    };
-  };
-
-  setInterval(()=>{bindOwnerViewAll();mountWorkerWdForm();},900);
-})();
-
-// === MTS_FULL_SYNC_FIX_V3 ===
-(()=>{
-  const getDb=()=>window.db||window.firestore||null;
-
-  const readWithdrawals=()=>{
-    const out=[];
-    try{
-      for(const k of Object.keys(localStorage)){
-        if(!/wd|withdraw/i.test(k))continue;
-        const v=JSON.parse(localStorage.getItem(k)||"null");
-        if(Array.isArray(v))out.push(...v);
-      }
-    }catch{}
-    const seen=new Set();
-    return out.filter(x=>{
-      if(!x||typeof x!=="object")return false;
-      const id=String(x.id||x.docId||((x.workerName||x.name||"")+"|"+(x.amount||"")+"|"+(x.requestedAt||x.createdAt||"")));
-      if(seen.has(id))return false;
-      seen.add(id);
-      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
-    });
-  };
-
-  const syncWdCounts=(panel)=>{
-    if(!panel)return;
-    const rows=readWithdrawals();
-    const pending=rows.filter(r=>String(r.status||"pending").toLowerCase()==="pending").length;
-    panel.querySelectorAll("button").forEach(btn=>{
-      if(/^Withdrawals\s*\(/i.test((btn.textContent||"").trim())){
-        btn.textContent=`Withdrawals (${pending})`;
-      }
-    });
-    panel.querySelectorAll("*").forEach(el=>{
-      if(el.children.length===0 && /Pending:\s*\d+\s*[•|]\s*Total:\s*\d+/i.test(el.textContent||"")){
-        el.textContent=`Pending: ${pending} • Total: ${rows.length}`;
-      }
-    });
-  };
-
-  const markPaidWithUtr=async(row,utr)=>{
-    row.status="paid";
-    row.utr=utr;
-    row.paidAt=new Date().toISOString().slice(0,10);
-    try{
-      const cur=JSON.parse(localStorage.getItem("mts_withdrawals")||"[]");
-      const next=cur.map(x=>(x.id===row.id?{...x,...row}:x));
-      localStorage.setItem("mts_withdrawals",JSON.stringify(next));
-    }catch{}
-    try{
-      const db=getDb();
-      if(db && window.doc && window.updateDoc && row.docId){
-        await window.updateDoc(window.doc(db,"withdrawals",row.docId),{status:"paid",utr,paidAt:row.paidAt});
-      }
-    }catch{}
-  };
-
-  const renderWdBox=(panel,box)=>{
-    const rows=readWithdrawals();
-    box.innerHTML=rows.length
-      ? rows.map((r,i)=>{
-          const st=String(r.status||"pending").toLowerCase();
-          return `<div data-wd-i="${i}" style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.18);line-height:1.45;">
-            <b>${r.workerName||r.name||"Worker"}</b> • ₹${r.amount||0} • <b>${st.toUpperCase()}</b><br>
-            <span>Phone: ${r.phone||"-"}</span><br>
-            <span>Bank: ${r.bank||"-"} • IFSC: ${r.ifsc||"-"}</span><br>
-            <span>UTR: ${r.utr||"-"}</span>
-            ${st!=="paid"?`<div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;">
-              <input data-utr-in="${i}" type="text" value="${r.utr||""}" placeholder="Enter UTR" style="padding:4px 8px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:12px;">
-              <button type="button" class="mts-mw-btn ok" data-pay-i="${i}" style="padding:4px 10px;font-size:11px;">Mark Paid & Save UTR</button>
-            </div>`:""}
-          </div>`;
-        }).join("")
-      : `<div style="opacity:.75;">कोई withdrawal request नहीं मिली।</div>`;
-
-    box.querySelectorAll("[data-pay-i]").forEach(btn=>{
-      btn.onclick=async()=>{
-        const idx=Number(btn.getAttribute("data-pay-i"));
-        const row=rows[idx];
-        const inp=box.querySelector(`[data-utr-in="${idx}"]`);
-        const utr=(inp?.value||"").trim().toUpperCase();
-        if(!utr){alert("कृपया UTR डालें।");return;}
-        await markPaidWithUtr(row,utr);
-        syncWdCounts(panel);
-        renderWdBox(panel,box);
-      };
-    });
-  };
-
-  const enhanceOwnerPanel=()=>{
-    const panel=document.getElementById("mts-mw-panel");
-    if(!panel)return;
-    syncWdCounts(panel);
-
-    const viewBtn=panel.querySelector("#mts-wd-view-all")||document.getElementById("mts-wd-view-all");
-    if(viewBtn && !viewBtn.dataset.v3){
-      viewBtn.dataset.v3="1";
-      viewBtn.onclick=()=>{
-        let box=panel.querySelector("#mts-wd-all-box");
-        if(!box){
-          box=document.createElement("div");
-          box.id="mts-wd-all-box";
-          box.style.cssText="display:none;margin-top:8px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.95);border:1px solid rgba(148,163,184,0.3);font-size:12px;max-height:320px;overflow:auto;";
-          viewBtn.parentElement.appendChild(box);
-        }
-        const open=box.dataset.open==="1";
-        if(open){box.dataset.open="0";box.style.display="none";viewBtn.textContent="View All";return;}
-        renderWdBox(panel,box);
-        box.dataset.open="1";
-        box.style.display="block";
-        viewBtn.textContent="Hide";
-      };
-    }
-
-    // Worker cards: ensure Approve (if pending) + Remove (DB/local cleanup)
-    panel.querySelectorAll("button").forEach(btn=>{
-      const t=(btn.textContent||"").trim();
-      const card=btn.closest(".mts-mw-card,div");
-      if(!card||card.dataset.v3Actions)return;
-      if(t==="Suspend"||t==="Activate"){
-        card.dataset.v3Actions="1";
-        if(!card.querySelector("[data-v3-remove]")){
-          const rm=document.createElement("button");
-          rm.type="button";
-          rm.className="mts-mw-btn danger";
-          rm.setAttribute("data-v3-remove","1");
-          rm.textContent="Remove";
-          rm.style.cssText="margin-left:6px;";
-          rm.onclick=async()=>{
-            if(!confirm("क्या आप इस worker को हटाना चाहते हैं?"))return;
-            const uid=card.getAttribute("data-uid")||card.dataset.workerId||"";
-            try{
-              const db=getDb();
-              if(db && window.doc && window.deleteDoc && uid){
-                await window.deleteDoc(window.doc(db,"workers",uid));
-              }
-            }catch{}
-            card.remove();
-          };
-          btn.insertAdjacentElement("afterend",rm);
-        }
-      }
-    });
-  };
-
-  // Worker withdrawal submit: save local + Firestore (if available)
-  document.addEventListener("click",async(e)=>{
-    const btn=e.target.closest("#mts-w-submit");
-    if(!btn)return;
-    setTimeout(async()=>{
-      try{
-        const arr=JSON.parse(localStorage.getItem("mts_withdrawals")||"[]");
-        const top=arr[0];
-        const db=getDb();
-        if(top && !top.docId && db && window.collection && window.addDoc){
-          const ref=await window.addDoc(window.collection(db,"withdrawals"),{...top,createdAt:new Date().toISOString()});
-          top.docId=ref.id;
-          localStorage.setItem("mts_withdrawals",JSON.stringify(arr));
-        }
-      }catch{}
-    },120);
-  });
-
-  setInterval(enhanceOwnerPanel,700);
-})();
-
-// === MTS_AUTO_WD_DEDUP_V4 ===
-(()=>{
-  const readWdUnique=()=>{
-    const out=[];
-    try{
-      for(const k of Object.keys(localStorage)){
-        if(!/wd|withdraw/i.test(k))continue;
-        const v=JSON.parse(localStorage.getItem(k)||"null");
-        if(Array.isArray(v))out.push(...v);
-      }
-    }catch{}
-    const seen=new Set();
-    return out.filter(x=>{
-      if(!x||typeof x!=="object")return false;
-      const sig=[
-        String(x.id||x.docId||"").trim(),
-        String(x.workerName||x.name||"").trim().toLowerCase(),
-        String(x.amount||"").trim(),
-        String(x.bank||"").trim(),
-        String(x.ifsc||"").trim().toUpperCase(),
-        String(x.requestedAt||x.createdAt||"").slice(0,10)
-      ].join("|");
-      const key=x.id||x.docId||sig;
-      if(seen.has(key))return false;
-      seen.add(key);
-      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
-    });
-  };
-
-  const syncPanelAuto=()=>{
-    const panel=document.getElementById("mts-mw-panel");
-    if(!panel)return;
-
-    const rows=readWdUnique();
-    const pending=rows.filter(r=>String(r.status||"pending").toLowerCase()==="pending").length;
-
-    // 1) Auto-sync Withdrawals tab count
-    panel.querySelectorAll("button,[role=tab]").forEach(btn=>{
-      const txt=(btn.textContent||"").trim();
-      if(/^Withdrawals\s*\(/i.test(txt)){
-        const target=`Withdrawals (${pending})`;
-        if(txt!==target)btn.textContent=target;
-      }
-    });
-
-    // 2) Auto-sync Pending • Total line
-    panel.querySelectorAll("*").forEach(el=>{
-      if(el.children.length===0 && /Pending:\s*\d+\s*[•|]\s*Total:\s*\d+/i.test(el.textContent||"")){
-        const target=`Pending: ${pending} • Total: ${rows.length}`;
-        if(el.textContent!==target)el.textContent=target;
-      }
-    });
-
-    // 3) Hide duplicate outer withdrawal cards while View All box is open
-    const box=panel.querySelector("#mts-wd-all-box");
-    const isOpen=Boolean(box && box.dataset.open==="1" && box.style.display!=="none");
-    const wdSection=panel.querySelector("#mts-wd-view-all")?.closest("section,div");
-    const cardsContainer=wdSection?.parentElement||panel;
-
-    cardsContainer.querySelectorAll(":scope > div, :scope > .mts-mw-card").forEach(card=>{
-      if(card.contains(box)||card.querySelector("#mts-wd-view-all"))return;
-      const t=(card.textContent||"");
-      const looksLikeWdCard=/UTR:|IFSC:|बैंक:|PENDING|PAID/i.test(t) && /₹/.test(t);
-      if(looksLikeWdCard){
-        card.style.display=isOpen?"none":"";
-      }
-    });
-  };
-
-  // Auto-refresh on storage changes & every 600ms
-  window.addEventListener("storage",()=>setTimeout(syncPanelAuto,50));
-  setInterval(syncPanelAuto,600);
-})();
-
-// === MTS_WD_DEDUP_FIX_V6 ===
-(()=>{
-  const syncSingleView = ()=>{
-    const panel = document.getElementById("mts-mw-panel");
-    if(!panel) return;
-
-    const box = panel.querySelector("#mts-wd-all-box");
-    const viewBtn = panel.querySelector("#mts-wd-view-all") || document.getElementById("mts-wd-view-all");
-    const isOpen = Boolean(box && box.dataset.open === "1" && box.style.display !== "none");
-
-    panel.querySelectorAll("div,article,section").forEach(el=>{
-      if(el === panel || el.contains(panel) || el.id === "mts-mw-panel") return;
-      if(box && (el === box || el.contains(box) || box.contains(el))) return;
-      if(viewBtn && (el === viewBtn || el.contains(viewBtn))) return;
-      if(el.querySelector && (el.querySelector("#mts-wd-view-all") || el.querySelector("#mts-wd-all-box"))) return;
-
-      const t = (el.textContent || "");
-      const hasAction = Boolean(el.querySelector("button,input"));
-      const isOuterCard = (
-        /UTR\s*\/\s*Txn\s*ID|Approve\s*&\s*Paid|Reject/i.test(t) ||
-        (/बैंक:|IFSC:/i.test(t) && /₹/.test(t) && hasAction && t.length < 700)
-      );
-      if(isOuterCard){
-        el.style.display = isOpen ? "none" : "";
-      }
-    });
-  };
-
-  setInterval(syncSingleView, 350);
-})();
-
-// === MTS_WD_DEDUP_FIX_V7 ===
-(()=>{
-  const syncSingleViewV7 = ()=>{
-    const panel = document.getElementById("mts-mw-panel");
-    if(!panel) return;
-
-    const box = panel.querySelector("#mts-wd-all-box");
-    const isOpen = Boolean(box && box.dataset.open === "1" && box.style.display !== "none");
-
-    panel.querySelectorAll("div,article,section").forEach(el=>{
-      if(el === panel || el.contains(panel) || el.id === "mts-mw-panel") return;
-      if(box && (el === box || el.contains(box) || box.contains(el))) return;
-      if(el.querySelector && (el.querySelector("#mts-wd-view-all") || el.querySelector("#mts-wd-all-box"))) return;
-
-      const t = (el.textContent || "");
-      const hasAction = Boolean(el.querySelector("button,input"));
-      const isOuterCard = (
-        /UTR\s*\/\s*Txn\s*ID|Approve\s*&\s*Paid|Reject/i.test(t) ||
-        (/बैंक:|IFSC:/i.test(t) && /₹/.test(t) && hasAction && t.length < 700)
-      );
-
-      if(isOuterCard){
-        if(isOpen){
-          el.dataset.mtsV7Hidden = "1";
-          el.style.setProperty("display", "none", "important");
-        } else if(el.dataset.mtsV7Hidden === "1"){
-          delete el.dataset.mtsV7Hidden;
-          el.style.removeProperty("display");
-        }
-      }
-    });
-  };
-
-  setInterval(syncSingleViewV7, 300);
-})();
-
-// === MTS_WD_LOCK_TERMINAL_V8 ===
-(()=>{
-  const lockTerminalRows = ()=>{
-    const box = document.getElementById("mts-wd-all-box");
-    if(!box) return;
-
-    box.querySelectorAll("[data-wd-i], div").forEach(item=>{
-      const txt = (item.textContent || "");
-      const isTerminal = /\b(REJECTED|PAID|APPROVED)\b/i.test(txt);
-      if(!isTerminal) return;
-
-      const payBtn = item.querySelector("[data-pay-i], button");
-      const utrInp = item.querySelector("[data-utr-in], input");
-      if(payBtn && /UTR|Paid/i.test(payBtn.textContent || "")){
-        payBtn.disabled = true;
-        payBtn.style.setProperty("display", "none", "important");
-      }
-      if(utrInp){
-        utrInp.disabled = true;
-        utrInp.style.setProperty("display", "none", "important");
-      }
-    });
-  };
-
-  setInterval(lockTerminalRows, 300);
-})();
-
-// === MTS_WORKER_CLEAN_BLANK_V1 ===
-(()=>{
-  const isOwnerActive = ()=>{
-    const t = document.body ? (document.body.innerText || "") : "";
-    return /OWNER PROFILE|Manage Worker|Paid Amount/i.test(t);
-  };
-
-  const cleanWorkerShell = ()=>{
-    if(isOwnerActive()) return;
-
-    // 1. Remove full-screen blank/stuck overlays when no modal content is inside
-    document.querySelectorAll("div,section,main").forEach(el=>{
-      const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if(!r || r.width < 260 || r.height < 320) return;
-      const cs = getComputedStyle(el);
-      const isOverlay = (cs.position === "fixed" || cs.position === "sticky") && parseFloat(cs.opacity || "1") > 0;
-      const txt = (el.innerText || "").trim();
-      const hasControls = el.querySelector("button,input,select,textarea,a[href]");
-      if(isOverlay && !txt && !hasControls){
-        el.style.setProperty("display", "none", "important");
-      }
-    });
-
-    // 2. Hide legacy unstyled worker nav/dump blocks
-    const legacyMarks = [
-      "Submit Work", "Payment History", "Completed Work",
-      "No motivational videos published yet", "Need Help? Contact Support"
-    ];
-    document.querySelectorAll("div,section,nav,header").forEach(el=>{
-      if(el.closest("#mts-mw-panel") || el.dataset.mtsCleanKeep === "1") return;
-      const txt = (el.innerText || "").trim();
-      if(!txt || txt.length > 1800) return;
-      const hits = legacyMarks.filter(k => txt.includes(k)).length;
-      const hasBrokenImg = Array.from(el.querySelectorAll("img")).some(img => !img.complete || img.naturalWidth === 0);
-      if(hits >= 2 || (hasBrokenImg && /Worker profile photo/i.test(txt))){
-        el.style.setProperty("display", "none", "important");
-      }
-    });
-
-    // 3. Collapse giant empty vertical spacer above AVAILABLE PROJECTS
-    const projBox = Array.from(document.querySelectorAll("div,section")).find(el =>
-      /AVAILABLE PROJECTS/i.test((el.innerText || "").slice(0, 80)) &&
-      (el.innerText || "").length < 500
-    );
-    if(projBox && projBox.parentElement){
-      const prev = projBox.previousElementSibling;
-      if(prev && prev.getBoundingClientRect().height > 180 && !(prev.innerText || "").trim()){
-        prev.style.setProperty("display", "none", "important");
-      }
-    }
-  };
-
-  setInterval(cleanWorkerShell, 350);
-})();
-
-
-
-// === MTS_WORKER_FULL_V5 ===
-(()=>{
-  const ROOT_ID = "mts-wk-dash-v3";
-  const MODAL_ID = "mts-wk-modal-v3";
-  const STYLE_ID = "mts-wk-lock-css-v5";
-  let lastSig = "";
-
-  const isOwnerView = ()=>{
-    const t = document.body ? (document.body.innerText || "") : "";
-    return /OWNER PROFILE|Manage Worker|Paid Amount/i.test(t);
-  };
-
-  const ensureLockStyle = ()=>{
-    if(document.getElementById(STYLE_ID)) return;
-    const st = document.createElement("style");
-    st.id = STYLE_ID;
-    st.textContent = `
-      body.mts-wk-active > :not(#${ROOT_ID}):not(#${MODAL_ID}):not(script):not(style){
-        display:none !important;
-        visibility:hidden !important;
-      }
-      #${ROOT_ID}{
-        position:relative !important;
-        z-index:10 !important;
-      }
-    `;
-    (document.head || document.documentElement).appendChild(st);
-  };
-
-  const getStore = ()=>{
-    try { return JSON.parse(localStorage.getItem("mts_wk_v3_state") || "{}"); }
-    catch { return {}; }
-  };
-  const setStore = (s)=>{
-    try { localStorage.setItem("mts_wk_v3_state", JSON.stringify(s)); } catch {}
-  };
-
-  const readWithdrawals = ()=>{
-    const keys = Object.keys(localStorage).filter(k => /wd|withdraw/i.test(k));
-    const out = [];
-    for(const k of keys){
-      try{
-        const v = JSON.parse(localStorage.getItem(k) || "null");
-        const arr = Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
-        for(const item of arr){
-          if(item && (item.amount || item.amt)){
-            out.push({
-              id: item.id || item.docId || k,
-              amount: Number(item.amount ?? item.amt ?? 0) || 0,
-              status: String(item.status || "PENDING").toUpperCase(),
-              utr: item.utr || item.txnId || item.ref || "",
-              bank: item.bank || item.bankName || "",
-              ifsc: item.ifsc || "",
-              date: item.date || item.createdAt || ""
-            });
-          }
-        }
-      }catch{}
-    }
-    return out;
-  };
-
-  const computeEarnings = ()=>{
-    const st = getStore();
-    const wds = readWithdrawals();
-    const paidTotal = wds.filter(x => x.status === "PAID").reduce((a,b)=>a+b.amount, 0);
-    const pendingHold = wds.filter(x => x.status === "PENDING").reduce((a,b)=>a+b.amount, 0);
-    const totalEarning = Math.max(Number(st.totalEarning ?? 500) || 0, paidTotal + pendingHold);
-    const todayEarning = Number(st.todayEarning ?? 250) || 0;
-    const receivedAmount = paidTotal > 0 ? paidTotal : (Number(st.receivedAmount ?? 200) || 0);
-    const available = Math.max(0, totalEarning - receivedAmount - pendingHold);
-    return { todayEarning, totalEarning, receivedAmount, pendingHold, available, wds };
-  };
-
-  const hideLegacyOutside = ()=>{
-    ensureLockStyle();
-    document.body.classList.add("mts-wk-active");
-    Array.from(document.body.children).forEach(el=>{
-      if(el.id === ROOT_ID || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
-      el.style.setProperty("display", "none", "important");
-      el.style.setProperty("visibility", "hidden", "important");
-    });
-  };
-
-  const openModal = (title, bodyHtml)=>{
-    let m = document.getElementById(MODAL_ID);
-    if(!m){
-      m = document.createElement("div");
-      m.id = MODAL_ID;
-      m.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.85);display:flex;align-items:center;justify-content:center;padding:14px;";
-      document.body.appendChild(m);
-    }
-    m.innerHTML = `
-      <div style="width:100%;max-width:460px;max-height:84vh;overflow:auto;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:16px;padding:16px;font-family:system-ui,sans-serif;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-          <strong style="font-size:16px;">${title}</strong>
-          <button id="mts-wk-m-close" style="background:#1e293b;color:#f8fafc;border:1px solid #475569;border-radius:8px;padding:5px 10px;cursor:pointer;">Close</button>
-        </div>
-        <div>${bodyHtml}</div>
-      </div>`;
-    m.style.display = "flex";
-    m.querySelector("#mts-wk-m-close").onclick = ()=>{ m.style.display = "none"; };
-    m.onclick = (e)=>{ if(e.target === m) m.style.display = "none"; };
-  };
-
-  const openPanel = (key)=>{
-    const e = computeEarnings();
-    const st = getStore();
-    if(key === "received"){
-      const paidRows = e.wds.filter(x => x.status === "PAID");
-      const listHtml = paidRows.length ? paidRows.map(r=>`
-        <div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
-          <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:#4ade80;">PAID</span></div>
-          <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">UTR: ${r.utr || "Pending sync"}</div>
-          <div style="font-size:11px;color:#94a3b8;">${r.date || ""}</div>
-        </div>`).join("") : `<div style="color:#94a3b8;font-size:13px;">कुल प्राप्त राशि: ₹${e.receivedAmount}. नया UTR भुगतान आते ही यहाँ दिखेगा।</div>`;
-      openModal("Received Amount", `<div style="margin-bottom:10px;font-size:14px;">Total Received: <b style="color:#4ade80;">₹${e.receivedAmount}</b></div>${listHtml}`);
-    } else if(key === "withdrawal"){
-      const histHtml = e.wds.length ? e.wds.map(r=>{
-        const badge = r.status === "PAID" ? "#4ade80" : (r.status === "REJECTED" ? "#f87171" : "#fbbf24");
-        const note = r.status === "REJECTED" ? "Balance Refunded" : (r.utr ? `UTR: ${r.utr}` : "Awaiting owner review");
-        return `<div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
-          <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:${badge};">${r.status}</span></div>
-          <div style="font-size:12px;color:#cbd5e1;margin-top:3px;">${note}</div>
-        </div>`;
-      }).join("") : `<div style="color:#94a3b8;font-size:12px;">अभी कोई विड्रॉल रिक्वेस्ट नहीं है।</div>`;
-      openModal("Withdrawal", `
-        <div style="display:flex;gap:8px;margin-bottom:12px;font-size:12px;">
-          <div style="flex:1;background:#111827;padding:8px;border-radius:10px;">Available<br><b style="color:#38bdf8;">₹${e.available}</b></div>
-          <div style="flex:1;background:#111827;padding:8px;border-radius:10px;">Pending Hold<br><b style="color:#fbbf24;">₹${e.pendingHold}</b></div>
-        </div>
-        <div style="display:grid;gap:8px;margin-bottom:14px;">
-          <input id="mts-wd-amt" type="number" placeholder="Amount (₹)" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
-          <input id="mts-wd-bank" placeholder="Bank / UPI" value="${st.bank || ""}" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
-          <input id="mts-wd-ifsc" placeholder="IFSC Code" value="${st.ifsc || ""}" style="padding:9px;border-radius:8px;border:1px solid #334155;background:#020617;color:#fff;">
-          <button id="mts-wd-submit" style="padding:10px;border-radius:10px;border:0;background:#d97706;color:#fff;font-weight:600;cursor:pointer;">Submit Withdrawal</button>
-        </div>
-        <div style="font-size:13px;margin-bottom:6px;"><b>History</b></div>
-        ${histHtml}
-      `);
-      const btn = document.getElementById("mts-wd-submit");
-      if(btn) btn.onclick = ()=>{
-        const amt = Number(document.getElementById("mts-wd-amt").value || 0);
-        const bank = (document.getElementById("mts-wd-bank").value || "").trim();
-        const ifsc = (document.getElementById("mts-wd-ifsc").value || "").trim();
-        if(amt <= 0 || amt > e.available) return alert("Valid available amount डालें।");
-        const cur = JSON.parse(localStorage.getItem("mts_wk_wd_list") || "[]");
-        cur.unshift({ id:"wd_"+Date.now(), amount:amt, status:"PENDING", bank, ifsc, date:new Date().toLocaleString("en-IN") });
-        localStorage.setItem("mts_wk_wd_list", JSON.stringify(cur));
-        setStore({ ...st, bank, ifsc });
-        document.getElementById(MODAL_ID).style.display = "none";
-        lastSig = "";
-        renderWorkerDash(true);
-      };
-    } else if(key === "projects"){
-      openModal("My Projects", `<div style="font-size:13px;line-height:1.6;">• Telecalling KYC & SIP Follow-up — <b>Active</b><br>• वीडियो एडिटिंग कैसे सीखें (PDF Guide) — <b>₹199</b></div>`);
-    } else if(key === "offers"){
-      openModal("Company Offers", `<div style="font-size:13px;line-height:1.6;">• Daily 25 Verified Calls Bonus — <b>₹100</b><br>• Weekly Target Completion — <b>Extra Incentive</b></div>`);
-    } else if(key === "reports"){
-      openModal("My Reports", `<div style="font-size:13px;line-height:1.6;">Today Earning: <b>₹${e.todayEarning}</b><br>Total Earning: <b>₹${e.totalEarning}</b><br>Received Amount: <b>₹${e.receivedAmount}</b></div>`);
-    } else if(key === "videos"){
-      openModal("Motivational Videos", `<div style="font-size:13px;color:#cbd5e1;">ट्रेनिंग और मोटिवेशन वीडियो यहाँ दिखेंगे।</div>`);
-    } else if(key === "shopping"){
-      openModal("Shopping", `<div style="font-size:13px;color:#cbd5e1;">Digital Guides & Work Kits यहाँ उपलब्ध होंगे।</div>`);
-    } else if(key === "support"){
-      openModal("Support & Help", `<div style="font-size:13px;line-height:1.6;">Teleconnect Global Service Support<br>Email: support@teleconnectglobalservice.com</div>`);
-    }
-  };
-
-  const renderWorkerDash = (force=false)=>{
-    if(!document.body) return;
-    if(isOwnerView()){
-      document.body.classList.remove("mts-wk-active");
-      const old = document.getElementById(ROOT_ID);
-      if(old) old.remove();
-      lastSig = "";
+      forceLogout();
       return;
     }
 
-    hideLegacyOutside();
-
-    const e = computeEarnings();
-    const st = getStore();
-    const name = (st.name || "WORKER NAME").toUpperCase();
-    const sig = JSON.stringify([name, !!st.photo, e.todayEarning, e.totalEarning, e.receivedAmount, e.pendingHold, e.wds.length]);
-
-    let root = document.getElementById(ROOT_ID);
-    if(!root){
-      root = document.createElement("div");
-      root.id = ROOT_ID;
-      document.body.prepend(root);
-      force = true;
+    // 2. Motivational Videos / Add Video Modal
+    if (id === "owner-add-video-btn" || (text.includes("motivational") && text.includes("video")) || (text.includes("add") && text.includes("video"))) {
+      e.preventDefault();
+      e.stopPropagation();
+      const ov = getVideoModal();
+      ov.style.display = "flex";
     }
+  }, true);
 
-    if(!force && sig === lastSig) return;
-    lastSig = sig;
-
-    root.style.cssText = "min-height:100vh;background:#071226;color:#f8fafc;padding:14px;font-family:system-ui,sans-serif;box-sizing:border-box;";
-    root.innerHTML = `
-      <div style="max-width:460px;margin:0 auto;display:grid;gap:12px;">
-        <div style="display:flex;align-items:center;gap:12px;background:#0f1f3d;border:1px solid #1e3a5f;border-radius:16px;padding:14px;">
-          <div style="width:62px;height:62px;border-radius:14px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;overflow:hidden;">
-            ${st.photo ? `<img src="${st.photo}" style="width:100%;height:100%;object-fit:cover;">` : "MTS"}
-          </div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-weight:800;font-size:15px;letter-spacing:.4px;">${name}</div>
-            <div style="font-size:11px;color:#94a3b8;">WORKER PROFILE</div>
-            <div style="display:flex;gap:6px;margin-top:8px;">
-              <label style="background:#1d4ed8;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Add Photos<input id="mts-wk-photo-in" type="file" accept="image/*" style="display:none;"></label>
-              <button id="mts-wk-photo-rm" style="background:#3f1d2e;color:#fda4af;border:0;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Remove</button>
-            </div>
-          </div>
-          <button id="mts-wk-logout" style="background:#2a1724;color:#f87171;border:1px solid #5c2b3a;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;">LOGOUT</button>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.todayEarning}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Today Earning</div>
-          </div>
-          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.totalEarning}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Total Earning</div>
-          </div>
-          <div data-wk-open="received" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.receivedAmount}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Received Amount</div>
-          </div>
-        </div>
-
-        <div style="background:#0f294a;border:1px solid #1e4976;border-radius:16px;padding:14px;">
-          <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#cbd5e1;margin-bottom:8px;">AVAILABLE PROJECTS</div>
-          <button data-wk-open="projects" style="width:100%;background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:8px;font-weight:700;text-align:left;margin-bottom:10px;cursor:pointer;">View All</button>
-          <div style="font-size:14px;font-weight:600;">वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <button data-wk-open="projects" style="background:#1d4ed8;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Projects</button>
-          <button data-wk-open="offers" style="background:#0f766e;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Company Offers</button>
-          <button data-wk-open="reports" style="background:#6d28d9;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Reports</button>
-          <button data-wk-open="videos" style="background:#9a3412;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Motivational Videos</button>
-          <button data-wk-open="shopping" style="background:#1e40af;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Shopping</button>
-          <button data-wk-open="withdrawal" style="background:#d97706;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Withdrawal</button>
-        </div>
-
-        <button data-wk-open="support" style="width:100%;background:#115e59;color:#fff;border:0;border-radius:16px;padding:18px;font-size:15px;font-weight:700;cursor:pointer;">SUPPORT & HELP</button>
-      </div>
-    `;
-
-    root.querySelectorAll("[data-wk-open]").forEach(el=>{
-      el.onclick = ()=>openPanel(el.getAttribute("data-wk-open"));
-    });
-    const photoIn = document.getElementById("mts-wk-photo-in");
-    if(photoIn) photoIn.onchange = (ev)=>{
-      const f = ev.target.files && ev.target.files[0];
-      if(!f) return;
-      const r = new FileReader();
-      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); lastSig = ""; renderWorkerDash(true); };
-      r.readAsDataURL(f);
-    };
-    const photoRm = document.getElementById("mts-wk-photo-rm");
-    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); lastSig = ""; renderWorkerDash(true); };
-    const logoutBtn = document.getElementById("mts-wk-logout");
-    if(logoutBtn) logoutBtn.onclick = ()=>{
-      const b = Array.from(document.querySelectorAll("button")).find(x => /logout/i.test(x.textContent || "") && !x.closest("#"+ROOT_ID));
-      if(b) b.click(); else location.reload();
-    };
-  };
-
-  renderWorkerDash(true);
-  document.addEventListener("DOMContentLoaded", ()=>renderWorkerDash(true));
-  window.addEventListener("pageshow", ()=>renderWorkerDash(true));
-  const obs = new MutationObserver(()=>{ if(!isOwnerView()) hideLegacyOutside(); });
-  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
-  setInterval(()=>renderWorkerDash(false), 2000);
+  const obs = new MutationObserver(() => cleanProfileVideosRow());
+  if (document.body) {
+    cleanProfileVideosRow();
+    obs.observe(document.body, { childList: true, subtree: true });
+  }
 })();
 
-// === MTS_AUTH_FIX_V13 ===
-(()=>{
-  const WK_ROOT = "mts-wk-dash-v3";
-  const MODAL_ID = "mts-wk-modal-v3";
-  const STYLE_ID = "mts-v13-css";
 
-  const ensureCss = ()=>{
-    if(document.getElementById(STYLE_ID)) return;
-    const s = document.createElement("style");
-    s.id = STYLE_ID;
-    s.textContent = `
-      body.mts-auth-mode #${WK_ROOT}{ display:none !important; }
-      body.mts-auth-mode [data-mts-hidden-dash="1"]{ display:none !important; }
-    `;
-    (document.head || document.documentElement).appendChild(s);
-  };
 
-  const findAuthContainer = ()=>{
-    const pw = document.querySelector("input[type='password']");
-    if(!pw) return null;
-    const r = pw.getBoundingClientRect();
-    if(r.width === 0 && r.height === 0) return null;
-    let cur = pw.parentElement;
-    while(cur && cur !== document.body){
-      const txt = cur.innerText || "";
-      if(/OWNER PROFILE|Manage Worker|WORKER PROFILE/i.test(txt)) break;
-      if(cur.querySelector("input[type='email'], input[type='text']") && cur.querySelector("button")){
-        return cur;
+
+
+
+
+/* MTS_FINAL_UI_FIX_V7 */
+(function () {
+  let productsUnlocked = false;
+
+  function cleanProfileSubtitle() {
+    document.querySelectorAll("p, span, div, small").forEach((el) => {
+      if (el.children.length) return;
+      const t = (el.textContent || "").trim();
+      if (/profile photo\s*&\s*motivational videos/i.test(t)) {
+        el.textContent = "Profile Photo";
       }
-      cur = cur.parentElement;
-    }
-    return pw.closest("form") || pw.parentElement;
-  };
+    });
+  }
 
-  const hideStaleDashboards = ()=>{
-    if(!document.body) return;
-    ensureCss();
-    const authBox = findAuthContainer();
-    if(!authBox){
-      document.body.classList.remove("mts-auth-mode");
-      document.querySelectorAll('[data-mts-hidden-dash="1"]').forEach(el=>{
-        el.removeAttribute("data-mts-hidden-dash");
-      });
+  function findProductsSection() {
+    const byId = document.getElementById("owner-products-section") || document.getElementById("products-section");
+    if (byId) return byId;
+    const headings = [...document.querySelectorAll("h1, h2, h3, h4, strong, div")];
+    for (const h of headings) {
+      if (h.children.length) continue;
+      if ((h.textContent || "").trim() === "Products") {
+        const box = h.closest("section, article, .card, .dashboard-section") || h.parentElement;
+        if (box && box !== document.body && /ebook|pdf|add product/i.test(box.textContent || "")) {
+          return box;
+        }
+      }
+    }
+    return null;
+  }
+
+  function syncProductsVisibility() {
+    const sec = findProductsSection();
+    if (!sec) return;
+    if (productsUnlocked) {
+      sec.classList.remove("hidden");
+      sec.style.setProperty("display", "block", "important");
+    } else {
+      sec.classList.add("hidden");
+      sec.style.setProperty("display", "none", "important");
+    }
+  }
+
+  async function forceLogoutNow() {
+    try { if (typeof logout === "function") await logout(); } catch (_) {}
+    try { if (typeof auth !== "undefined" && auth && typeof signOut === "function") await signOut(auth); } catch (_) {}
+    try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
+    try {
+      if ("caches" in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch (_) {}
+    const target = window.location.origin + window.location.pathname;
+    window.location.replace(target + "?logout=" + Date.now());
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("button, a, [role=button], .mts-tile, .dashboard-tile, .nav-item, [id*=logout i]");
+    if (!el) return;
+    const id = (el.id || "").toLowerCase();
+    const txt = (el.textContent || "").trim().toLowerCase();
+
+    if (id.includes("logout") || id.includes("signout") || txt === "logout" || txt === "log out" || txt === "sign out") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      forceLogoutNow();
       return;
     }
 
-    document.body.classList.add("mts-auth-mode");
-    document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-
-    const all = Array.from(document.querySelectorAll("section,div,main,article"));
-    for(const el of all){
-      if(el.id === WK_ROOT || el.id === MODAL_ID) continue;
-      if(el.contains(authBox) || authBox.contains(el)) continue;
-      const t = (el.textContent || "");
-      if(/OWNER PROFILE|Total Workers|Paid Amount|Manage Worker|WORKER PROFILE|Today Earning/i.test(t) && el.offsetHeight > 120){
-        el.setAttribute("data-mts-hidden-dash", "1");
-      }
+    if (txt.includes("products") && !el.closest("#owner-products-section, #products-section")) {
+      productsUnlocked = true;
+      setTimeout(() => {
+        syncProductsVisibility();
+        const sec = findProductsSection();
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
     }
-  };
+  }, true);
 
-  setInterval(hideStaleDashboards, 300);
-  document.addEventListener("DOMContentLoaded", hideStaleDashboards);
+  function runAll() {
+    cleanProfileSubtitle();
+    syncProductsVisibility();
+  }
+
+  runAll();
+  if (document.body) {
+    new MutationObserver(runAll).observe(document.body, { childList: true, subtree: true });
+  }
 })();
 
 
+/* MTS_PROD_TAP_OPEN_V1 */
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button, a, [role=button], .mts-tile, .dashboard-tile, .nav-item");
+  if (!el) return;
+  const txt = (el.textContent || "").trim().toLowerCase();
+  if (txt.includes("products") && !el.closest("#owner-products-section, #worker-products-section, .mts-products-section")) {
+    window.__mtsProductsUnlocked = true;
+    setTimeout(() => {
+      if (typeof syncProductsSwap === "function") syncProductsSwap();
+      const sec = document.getElementById("owner-products-section") || document.getElementById("worker-products-section") || document.querySelector(".mts-products-section");
+      if (sec) {
+        sec.classList.remove("hidden");
+        sec.style.setProperty("display", "block", "important");
+        sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 80);
+  }
+}, true);
 
 
-// === MTS_AUTH_FIX_V19 ===
-(()=>{
-  const SCREENS = [
-    "auth-choice-screen",
-    "owner-login-screen",
-    "worker-login-screen",
-    "worker-register-screen",
-    "owner-dashboard-screen",
-    "worker-dashboard-screen"
-  ];
-  let busy = false;
 
-  const paintScreen = (targetId)=>{
-    if(!document.body || busy) return;
-    busy = true;
-    try{
-      SCREENS.forEach(id=>{
-        const el = document.getElementById(id);
-        if(!el) return;
-        const on = id === targetId;
-        el.classList.toggle("hidden", !on);
-        el.style.setProperty("display", on ? "block" : "none", "important");
-        el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
+
+/* MTS_CLEAN_LOGOUT_VID_V9 */
+(function () {
+  function mountVideoUploadForm() {
+    const sec = document.getElementById("owner-videos-section");
+    if (!sec) return null;
+    if (!document.getElementById("owner-video-form")) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <div class="mts-video-head" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+          <strong>Motivational Videos</strong>
+          <button type="button" id="owner-add-video-btn">+ Add Video</button>
+        </div>
+        <form id="owner-video-form" style="display:grid;gap:8px;margin-bottom:12px;">
+          <input type="text" id="video-title" placeholder="Video title" required />
+          <input type="url" id="video-url" placeholder="YouTube / MP4 link" required />
+          <select id="video-status">
+            <option value="published">Published</option>
+            <option value="draft">Draft</option>
+          </select>
+          <button type="submit">Save Video</button>
+        </form>
+        <div id="owner-videos-grid" class="mts-video-grid"></div>
+      `;
+      sec.appendChild(wrap);
+    }
+    const form = document.getElementById("owner-video-form");
+    if (form) {
+      form.classList.remove("hidden", "mts-user-closed");
+      form.style.setProperty("display", "grid", "important");
+    }
+    return sec;
+  }
+
+  function openVideosTab() {
+    const dash = document.getElementById("owner-dashboard-screen");
+    if (dash) {
+      document.querySelectorAll(".screen").forEach((sc) => {
+        const isDash = sc === dash;
+        sc.classList.toggle("active", isDash);
+        sc.classList.toggle("hidden", !isDash);
       });
-      const wk = document.getElementById("mts-wk-dash-v3");
-      if(wk && targetId !== "worker-dashboard-screen"){
-        wk.style.setProperty("display", "none", "important");
-      }
-    } finally {
-      setTimeout(()=>{ busy = false; }, 120);
     }
-  };
+    const sec = (typeof mountVideoUploadForm === "function" ? mountVideoUploadForm() : null)
+      || document.getElementById("owner-videos-section");
+    if (!sec) return;
+    document.querySelectorAll("#owner-dashboard-screen .dashboard-section").forEach((el) => {
+      const match = el.id === "owner-videos-section";
+      el.classList.toggle("hidden", !match);
+      el.classList.toggle("active", match);
+      el.style.setProperty("display", match ? "block" : "none", "important");
+    });
+    sec.classList.remove("hidden");
+    sec.style.setProperty("visibility", "visible", "important");
+    sec.style.setProperty("opacity", "1", "important");
+    ["owner-video-form", "owner-videos-list", "owner-videos-empty"].forEach((id) => {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.classList.remove("hidden");
+      node.style.removeProperty("display");
+    });
+    document.getElementById("owner-nav-menu")?.classList.add("hidden");
+    if (typeof renderOwnerMotivationalVideos === "function") {
+      try { renderOwnerMotivationalVideos(); } catch (_) {}
+    } else if (typeof renderOwnerVideos === "function") {
+      try { renderOwnerVideos(); } catch (_) {}
+    }
+    sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
-  document.addEventListener("click", (e)=>{
-    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn");
-    if(!btn) return;
-    const map = {
-      "show-owner-login-btn": "owner-login-screen",
-      "show-worker-login-btn": "worker-login-screen",
-      "owner-login-back-btn": "auth-choice-screen",
-      "worker-login-back-btn": "auth-choice-screen"
-    };
-    requestAnimationFrame(()=>paintScreen(map[btn.id]));
-  }, true);
+  async function runCleanLogout() {
+    window.__mtsOpeningDismissed = true;
+    try { if (typeof logout === "function") await logout(); } catch (_) {}
+    try {
+      if (typeof auth !== "undefined" && auth && typeof signOut === "function") {
+        await signOut(auth);
+      }
+    } catch (_) {}
+    try { localStorage.clear(); sessionStorage.clear(); } catch (_) {}
+    try {
+      if (indexedDB && typeof indexedDB.databases === "function") {
+        const dbs = await indexedDB.databases();
+        await Promise.all(
+          (dbs || [])
+            .filter((d) => d && d.name && /firebase|auth/i.test(d.name))
+            .map((d) => new Promise((res) => {
+              const req = indexedDB.deleteDatabase(d.name);
+              req.onsuccess = req.onerror = req.onblocked = () => res();
+            }))
+        );
+      }
+    } catch (_) {}
+    if (typeof go === "function") {
+      try { go("owner-login-screen"); } catch (_) {}
+    }
+  }
 
-  document.addEventListener("submit", (e)=>{
-    const f = e.target;
-    if(!f) return;
-    if(f.id === "owner-login-form") paintScreen("owner-login-screen");
-    if(f.id === "worker-login-form") paintScreen("worker-login-screen");
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, a, [role=button], .mts-tile, .dashboard-tile, .nav-item");
+    if (!btn) return;
+    const id = (btn.id || "").toLowerCase();
+    const txt = (btn.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+
+    if (id.includes("logout") || txt === "logout" || txt === "log out") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      runCleanLogout();
+      return;
+    }
+
+    if (id === "owner-nav-videos-btn" || id === "owner-add-video-btn" || txt.includes("motivational videos")) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      openVideosTab();
+    }
   }, true);
 })();
 
-/* MTS_STRICT_LOGIN_GATE_V1 */
-(()=>{
-  const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
-  const getRole = ()=> window.__mtsVerifiedRole || "";
-  const hideAllDash = ()=>{
-    DASH_IDS.forEach(id=>{
-      const el = document.getElementById(id);
-      if(!el) return;
+
+
+
+
+
+/* MTS_PROD_FIRST_TRAIN_SYNC_V2 */
+window.mtsSyncOwnerNavOrder = function mtsSyncOwnerNavOrder() {
+  document.querySelectorAll("#owner-nav-videos-btn, #owner-videos-section, [data-owner-section='owner-videos-section']").forEach((el) => {
+    el.classList.add("hidden");
+    el.style.setProperty("display", "none", "important");
+  });
+  const prodBtn = document.getElementById("owner-nav-payments-btn")
+    || document.querySelector("[data-owner-section='owner-products-section']");
+  const trainBtn = document.getElementById("owner-nav-training-btn");
+  if (prodBtn && trainBtn && prodBtn.parentElement === trainBtn.parentElement && prodBtn.nextElementSibling !== trainBtn) {
+    prodBtn.parentElement.insertBefore(trainBtn, prodBtn.nextSibling);
+  }
+};
+window.mtsOpenOwnerSection = function mtsOpenOwnerSection(secId) {
+  const dash = document.getElementById("owner-dashboard-screen");
+  const sec = document.getElementById(secId);
+  if (!dash || !sec) return;
+  document.querySelectorAll(".screen").forEach((sc) => {
+    const ok = sc === dash;
+    sc.classList.toggle("hidden", !ok);
+    sc.classList.toggle("active", ok);
+    sc.style.setProperty("display", ok ? "block" : "none", "important");
+  });
+  dash.querySelectorAll(".dashboard-section").forEach((el) => {
+    const ok = el === sec;
+    el.classList.toggle("hidden", !ok);
+    el.classList.toggle("active", ok);
+    el.style.setProperty("display", ok ? "block" : "none", "important");
+  });
+  sec.classList.remove("hidden");
+  sec.classList.add("active");
+  sec.style.setProperty("display", "block", "important");
+  sec.style.setProperty("visibility", "visible", "important");
+  sec.style.setProperty("opacity", "1", "important");
+  document.getElementById("owner-nav-menu")?.classList.add("hidden");
+};
+window.mtsSyncOwnerNavOrder();
+document.addEventListener("DOMContentLoaded", () => {
+  window.mtsSyncOwnerNavOrder();
+  setTimeout(() => window.mtsSyncOwnerNavOrder(), 400);
+});
+let mtsSyncTimer = null;
+new MutationObserver(() => {
+  clearTimeout(mtsSyncTimer);
+  mtsSyncTimer = setTimeout(() => window.mtsSyncOwnerNavOrder(), 120);
+}).observe(document.documentElement, { childList: true, subtree: true });
+document.addEventListener("click", (e) => {
+  const btn = e.target instanceof Element ? e.target.closest("button,a,[role='button'],[data-owner-section]") : null;
+  if (!btn) return;
+  const targetSec = btn.getAttribute("data-owner-section");
+  if (targetSec === "owner-training-section" || (btn.textContent || "").toLowerCase().includes("training")) {
+    setTimeout(() => window.mtsOpenOwnerSection("owner-training-section"), 80);
+  } else if (targetSec === "owner-products-section" || (btn.textContent || "").toLowerCase().includes("product")) {
+    setTimeout(() => window.mtsOpenOwnerSection("owner-products-section"), 80);
+  }
+}, true);
+
+/* MTS_VID_REDIRECT_TAIL_2026 */
+(() => {
+  const prev = window.mtsOpenOwnerSection;
+  window.mtsOpenOwnerSection = function(secId) {
+    const target = secId === "owner-videos-section" ? "owner-training-section" : secId;
+    if (typeof prev === "function") prev(target);
+  };
+})();
+
+/* MTS_KILL_VID_EVERYWHERE_FINAL */
+(() => {
+  const hideVid = () => {
+    document.querySelectorAll('#owner-nav-videos-btn, #owner-videos-section, [data-owner-section="owner-videos-section"], [data-section="owner-videos-section"]').forEach((el) => {
       el.classList.add("hidden");
       el.classList.remove("active");
-      el.style.setProperty("display","none","important");
+      el.setAttribute("hidden", "");
+      el.style.setProperty("display", "none", "important");
     });
   };
-  const applyGate = ()=>{
-    const role = getRole();
-    if(!role){
-      hideAllDash();
-      return;
-    }
-    if(role === "owner"){
-      ["worker-dashboard-screen","mts-wk-dash-v3"].forEach(id=>{
-        const el = document.getElementById(id);
-        if(el){ el.classList.add("hidden"); el.style.setProperty("display","none","important"); }
-      });
-      const ow = document.getElementById("owner-dashboard-screen");
-      if(ow){ ow.classList.remove("hidden"); ow.style.setProperty("display","block","important"); }
-    } else if(role === "worker"){
-      const ow = document.getElementById("owner-dashboard-screen");
-      if(ow){ ow.classList.add("hidden"); ow.style.setProperty("display","none","important"); }
-      const wk = document.getElementById("worker-dashboard-screen");
-      if(wk){ wk.classList.remove("hidden"); wk.style.setProperty("display","block","important"); }
-    }
-  };
-  document.addEventListener("submit",(e)=>{
-    const f = e.target;
-    if(!f || !f.id) return;
-    const emailInput = f.querySelector('input[type="email"], input[name*="email" i], #owner-email, #worker-login-email');
-    const val = (emailInput?.value || "").trim();
-    if(f.id === "owner-login-form" && val.includes("@")){
-      window.__mtsVerifiedRole = "owner";
-      setTimeout(applyGate, 250);
-    } else if(f.id === "worker-login-form" && val.includes("@")){
-      window.__mtsVerifiedRole = "worker";
-      setTimeout(applyGate, 250);
-    }
-  }, true);
-  hideAllDash();
-  const iv = setInterval(applyGate, 200);
-  window.addEventListener("beforeunload", ()=>clearInterval(iv));
+  hideVid();
+  const obs = new MutationObserver(hideVid);
+  obs.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+  setInterval(hideVid, 500);
 })();
 
-/* MTS_OPENING_FLASH_RESTORE_V1 */
-(()=>{
-  const op = document.getElementById("opening-screen");
-  if(op && !window.__mtsVerifiedRole){
-    op.classList.remove("hidden");
-    op.classList.add("active");
-    op.style.removeProperty("display");
-  }
-  setTimeout(()=>{
-    const curOp = document.getElementById("opening-screen");
-    if(curOp && !curOp.classList.contains("hidden") && !window.__mtsVerifiedRole && typeof go === "function"){
-      go("auth-choice-screen");
-    }
-  }, 2600);
+// mts-worker-gate-patch
+(function(){
+  const syncGate = () => {
+    const role = document.body.dataset.role || document.body.dataset.userRole || "";
+    document.body.classList.toggle("mts-worker-active", role === "worker");
+    const oldDash = document.getElementById("worker-dashboard-screen");
+    const newBox = document.getElementById("mts-w-box");
+    if (oldDash) oldDash.style.removeProperty("display");
+    if (newBox) newBox.style.removeProperty("display");
+  };
+  syncGate();
+  document.addEventListener("DOMContentLoaded", syncGate);
 })();
