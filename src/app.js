@@ -2875,3 +2875,54 @@ document.addEventListener("click", (e) => {
     if(f.id === "worker-login-form") paintScreen("worker-login-screen");
   }, true);
 })();
+
+/* MTS_STRICT_LOGIN_GATE_V1 */
+(()=>{
+  const DASH_IDS = ["owner-dashboard-screen","worker-dashboard-screen","mts-wk-dash-v3"];
+  const getRole = ()=> window.__mtsVerifiedRole || "";
+  const hideAllDash = ()=>{
+    DASH_IDS.forEach(id=>{
+      const el = document.getElementById(id);
+      if(!el) return;
+      el.classList.add("hidden");
+      el.classList.remove("active");
+      el.style.setProperty("display","none","important");
+    });
+  };
+  const applyGate = ()=>{
+    const role = getRole();
+    if(!role){
+      hideAllDash();
+      return;
+    }
+    if(role === "owner"){
+      ["worker-dashboard-screen","mts-wk-dash-v3"].forEach(id=>{
+        const el = document.getElementById(id);
+        if(el){ el.classList.add("hidden"); el.style.setProperty("display","none","important"); }
+      });
+      const ow = document.getElementById("owner-dashboard-screen");
+      if(ow){ ow.classList.remove("hidden"); ow.style.setProperty("display","block","important"); }
+    } else if(role === "worker"){
+      const ow = document.getElementById("owner-dashboard-screen");
+      if(ow){ ow.classList.add("hidden"); ow.style.setProperty("display","none","important"); }
+      const wk = document.getElementById("worker-dashboard-screen");
+      if(wk){ wk.classList.remove("hidden"); wk.style.setProperty("display","block","important"); }
+    }
+  };
+  document.addEventListener("submit",(e)=>{
+    const f = e.target;
+    if(!f || !f.id) return;
+    const emailInput = f.querySelector('input[type="email"], input[name*="email" i], #owner-email, #worker-login-email');
+    const val = (emailInput?.value || "").trim();
+    if(f.id === "owner-login-form" && val.includes("@")){
+      window.__mtsVerifiedRole = "owner";
+      setTimeout(applyGate, 250);
+    } else if(f.id === "worker-login-form" && val.includes("@")){
+      window.__mtsVerifiedRole = "worker";
+      setTimeout(applyGate, 250);
+    }
+  }, true);
+  hideAllDash();
+  const iv = setInterval(applyGate, 200);
+  window.addEventListener("beforeunload", ()=>clearInterval(iv));
+})();
