@@ -2479,13 +2479,11 @@ document.addEventListener("click", (e) => {
 
 
 
-
-// === MTS_WORKER_FULL_V6 ===
+// === MTS_WORKER_FULL_V5 ===
 (()=>{
   const ROOT_ID = "mts-wk-dash-v3";
   const MODAL_ID = "mts-wk-modal-v3";
-  const STYLE_ID = "mts-wk-lock-css-v6";
-  const CACHE_KEY = "mts_wk_v3_cache";
+  const STYLE_ID = "mts-wk-lock-css-v5";
   let lastSig = "";
 
   const isOwnerView = ()=>{
@@ -2498,10 +2496,6 @@ document.addEventListener("click", (e) => {
     const st = document.createElement("style");
     st.id = STYLE_ID;
     st.textContent = `
-      html.mts-wk-boot, body.mts-wk-boot {
-        background:#071226 !important;
-        color:#f8fafc !important;
-      }
       body.mts-wk-active > :not(#${ROOT_ID}):not(#${MODAL_ID}):not(script):not(style){
         display:none !important;
         visibility:hidden !important;
@@ -2509,12 +2503,6 @@ document.addEventListener("click", (e) => {
       #${ROOT_ID}{
         position:relative !important;
         z-index:10 !important;
-        min-height:100vh;
-        background:#071226;
-        color:#f8fafc;
-        padding:14px;
-        font-family:system-ui,sans-serif;
-        box-sizing:border-box;
       }
     `;
     (document.head || document.documentElement).appendChild(st);
@@ -2567,68 +2555,12 @@ document.addEventListener("click", (e) => {
 
   const hideLegacyOutside = ()=>{
     ensureLockStyle();
-    document.documentElement.classList.add("mts-wk-boot");
-    if(document.body){
-      document.body.classList.add("mts-wk-boot", "mts-wk-active");
-      Array.from(document.body.children).forEach(el=>{
-        if(el.id === ROOT_ID || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
-        el.style.setProperty("display", "none", "important");
-        el.style.setProperty("visibility", "hidden", "important");
-      });
-    }
-  };
-
-  const buildShellHtml = (name, photo, e)=>{
-    return `
-      <div style="max-width:460px;margin:0 auto;display:grid;gap:12px;">
-        <div style="display:flex;align-items:center;gap:12px;background:#0f1f3d;border:1px solid #1e3a5f;border-radius:16px;padding:14px;">
-          <div style="width:62px;height:62px;border-radius:14px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;overflow:hidden;">
-            ${photo ? `<img src="${photo}" style="width:100%;height:100%;object-fit:cover;">` : "MTS"}
-          </div>
-          <div style="flex:1;min-width:0;">
-            <div style="font-weight:800;font-size:15px;letter-spacing:.4px;">${name}</div>
-            <div style="font-size:11px;color:#94a3b8;">WORKER PROFILE</div>
-            <div style="display:flex;gap:6px;margin-top:8px;">
-              <label style="background:#1d4ed8;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Add Photos<input id="mts-wk-photo-in" type="file" accept="image/*" style="display:none;"></label>
-              <button id="mts-wk-photo-rm" style="background:#3f1d2e;color:#fda4af;border:0;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Remove</button>
-            </div>
-          </div>
-          <button id="mts-wk-logout" style="background:#2a1724;color:#f87171;border:1px solid #5c2b3a;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;">LOGOUT</button>
-        </div>
-
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.todayEarning}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Today Earning</div>
-          </div>
-          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.totalEarning}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Total Earning</div>
-          </div>
-          <div data-wk-open="received" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
-            <div style="font-size:18px;font-weight:800;">₹${e.receivedAmount}</div>
-            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Received Amount</div>
-          </div>
-        </div>
-
-        <div style="background:#0f294a;border:1px solid #1e4976;border-radius:16px;padding:14px;">
-          <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#cbd5e1;margin-bottom:8px;">AVAILABLE PROJECTS</div>
-          <button data-wk-open="projects" style="width:100%;background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:8px;font-weight:700;text-align:left;margin-bottom:10px;cursor:pointer;">View All</button>
-          <div style="font-size:14px;font-weight:600;">वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>
-        </div>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-          <button data-wk-open="projects" style="background:#1d4ed8;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Projects</button>
-          <button data-wk-open="offers" style="background:#0f766e;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Company Offers</button>
-          <button data-wk-open="reports" style="background:#6d28d9;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Reports</button>
-          <button data-wk-open="videos" style="background:#9a3412;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Motivational Videos</button>
-          <button data-wk-open="shopping" style="background:#1e40af;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Shopping</button>
-          <button data-wk-open="withdrawal" style="background:#d97706;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Withdrawal</button>
-        </div>
-
-        <button data-wk-open="support" style="width:100%;background:#115e59;color:#fff;border:0;border-radius:16px;padding:18px;font-size:15px;font-weight:700;cursor:pointer;">SUPPORT & HELP</button>
-      </div>
-    `;
+    document.body.classList.add("mts-wk-active");
+    Array.from(document.body.children).forEach(el=>{
+      if(el.id === ROOT_ID || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+      el.style.setProperty("display", "none", "important");
+      el.style.setProperty("visibility", "hidden", "important");
+    });
   };
 
   const openModal = (title, bodyHtml)=>{
@@ -2716,43 +2648,6 @@ document.addEventListener("click", (e) => {
     }
   };
 
-  const bindRootEvents = (root)=>{
-    root.querySelectorAll("[data-wk-open]").forEach(el=>{
-      el.onclick = ()=>openPanel(el.getAttribute("data-wk-open"));
-    });
-    const photoIn = document.getElementById("mts-wk-photo-in");
-    if(photoIn) photoIn.onchange = (ev)=>{
-      const f = ev.target.files && ev.target.files[0];
-      if(!f) return;
-      const r = new FileReader();
-      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); lastSig = ""; renderWorkerDash(true); };
-      r.readAsDataURL(f);
-    };
-    const photoRm = document.getElementById("mts-wk-photo-rm");
-    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); lastSig = ""; renderWorkerDash(true); };
-    const logoutBtn = document.getElementById("mts-wk-logout");
-    if(logoutBtn) logoutBtn.onclick = ()=>{
-      const b = Array.from(document.querySelectorAll("button")).find(x => /logout/i.test(x.textContent || "") && !x.closest("#"+ROOT_ID));
-      if(b) b.click(); else location.reload();
-    };
-  };
-
-  const mountCachedImmediate = ()=>{
-    if(!document.body || document.getElementById(ROOT_ID) || isOwnerView()) return;
-    ensureLockStyle();
-    hideLegacyOutside();
-    try{
-      const snap = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
-      if(snap && snap.html){
-        const root = document.createElement("div");
-        root.id = ROOT_ID;
-        root.innerHTML = snap.html;
-        document.body.prepend(root);
-        bindRootEvents(root);
-      }
-    }catch{}
-  };
-
   const renderWorkerDash = (force=false)=>{
     if(!document.body) return;
     if(isOwnerView()){
@@ -2778,21 +2673,81 @@ document.addEventListener("click", (e) => {
       force = true;
     }
 
-    if(!force && sig === lastSig && root.innerHTML.trim()) return;
+    if(!force && sig === lastSig) return;
     lastSig = sig;
 
-    const html = buildShellHtml(name, st.photo || "", e);
-    root.innerHTML = html;
-    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ html, ts: Date.now() })); } catch {}
-    bindRootEvents(root);
+    root.style.cssText = "min-height:100vh;background:#071226;color:#f8fafc;padding:14px;font-family:system-ui,sans-serif;box-sizing:border-box;";
+    root.innerHTML = `
+      <div style="max-width:460px;margin:0 auto;display:grid;gap:12px;">
+        <div style="display:flex;align-items:center;gap:12px;background:#0f1f3d;border:1px solid #1e3a5f;border-radius:16px;padding:14px;">
+          <div style="width:62px;height:62px;border-radius:14px;background:#2563eb;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;overflow:hidden;">
+            ${st.photo ? `<img src="${st.photo}" style="width:100%;height:100%;object-fit:cover;">` : "MTS"}
+          </div>
+          <div style="flex:1;min-width:0;">
+            <div style="font-weight:800;font-size:15px;letter-spacing:.4px;">${name}</div>
+            <div style="font-size:11px;color:#94a3b8;">WORKER PROFILE</div>
+            <div style="display:flex;gap:6px;margin-top:8px;">
+              <label style="background:#1d4ed8;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Add Photos<input id="mts-wk-photo-in" type="file" accept="image/*" style="display:none;"></label>
+              <button id="mts-wk-photo-rm" style="background:#3f1d2e;color:#fda4af;border:0;padding:4px 10px;border-radius:8px;font-size:11px;cursor:pointer;">Remove</button>
+            </div>
+          </div>
+          <button id="mts-wk-logout" style="background:#2a1724;color:#f87171;border:1px solid #5c2b3a;border-radius:10px;padding:8px 12px;font-weight:700;cursor:pointer;">LOGOUT</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.todayEarning}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Today Earning</div>
+          </div>
+          <div data-wk-open="reports" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.totalEarning}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Total Earning</div>
+          </div>
+          <div data-wk-open="received" style="background:#0f1f3d;border:1px solid #1e3a5f;border-radius:14px;padding:12px 8px;text-align:center;cursor:pointer;">
+            <div style="font-size:18px;font-weight:800;">₹${e.receivedAmount}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:3px;">Received Amount</div>
+          </div>
+        </div>
+
+        <div style="background:#0f294a;border:1px solid #1e4976;border-radius:16px;padding:14px;">
+          <div style="font-size:12px;font-weight:700;letter-spacing:.6px;color:#cbd5e1;margin-bottom:8px;">AVAILABLE PROJECTS</div>
+          <button data-wk-open="projects" style="width:100%;background:#e2e8f0;color:#0f172a;border:0;border-radius:8px;padding:8px;font-weight:700;text-align:left;margin-bottom:10px;cursor:pointer;">View All</button>
+          <div style="font-size:14px;font-weight:600;">वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <button data-wk-open="projects" style="background:#1d4ed8;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Projects</button>
+          <button data-wk-open="offers" style="background:#0f766e;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Company Offers</button>
+          <button data-wk-open="reports" style="background:#6d28d9;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">My Reports</button>
+          <button data-wk-open="videos" style="background:#9a3412;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Motivational Videos</button>
+          <button data-wk-open="shopping" style="background:#1e40af;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Shopping</button>
+          <button data-wk-open="withdrawal" style="background:#d97706;color:#fff;border:0;border-radius:16px;padding:24px 12px;font-size:15px;font-weight:700;cursor:pointer;">Withdrawal</button>
+        </div>
+
+        <button data-wk-open="support" style="width:100%;background:#115e59;color:#fff;border:0;border-radius:16px;padding:18px;font-size:15px;font-weight:700;cursor:pointer;">SUPPORT & HELP</button>
+      </div>
+    `;
+
+    root.querySelectorAll("[data-wk-open]").forEach(el=>{
+      el.onclick = ()=>openPanel(el.getAttribute("data-wk-open"));
+    });
+    const photoIn = document.getElementById("mts-wk-photo-in");
+    if(photoIn) photoIn.onchange = (ev)=>{
+      const f = ev.target.files && ev.target.files[0];
+      if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); lastSig = ""; renderWorkerDash(true); };
+      r.readAsDataURL(f);
+    };
+    const photoRm = document.getElementById("mts-wk-photo-rm");
+    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); lastSig = ""; renderWorkerDash(true); };
+    const logoutBtn = document.getElementById("mts-wk-logout");
+    if(logoutBtn) logoutBtn.onclick = ()=>{
+      const b = Array.from(document.querySelectorAll("button")).find(x => /logout/i.test(x.textContent || "") && !x.closest("#"+ROOT_ID));
+      if(b) b.click(); else location.reload();
+    };
   };
 
-  ensureLockStyle();
-  if(document.readyState === "loading"){
-    document.addEventListener("readystatechange", mountCachedImmediate, { once:true });
-  } else {
-    mountCachedImmediate();
-  }
   renderWorkerDash(true);
   document.addEventListener("DOMContentLoaded", ()=>renderWorkerDash(true));
   window.addEventListener("pageshow", ()=>renderWorkerDash(true));
@@ -2801,276 +2756,66 @@ document.addEventListener("click", (e) => {
   setInterval(()=>renderWorkerDash(false), 2000);
 })();
 
-// === MTS_WORKER_SYNC_V7 ===
+// === MTS_AUTH_FIX_V13 ===
 (()=>{
+  const WK_ROOT = "mts-wk-dash-v3";
   const MODAL_ID = "mts-wk-modal-v3";
-
-  const parseAllWds = ()=>{
-    const keys = Object.keys(localStorage).filter(k => /wd|withdraw/i.test(k));
-    const map = new Map();
-    for(const k of keys){
-      try{
-        const v = JSON.parse(localStorage.getItem(k) || "null");
-        const arr = Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
-        for(const item of arr){
-          if(!item) continue;
-          const amt = Number(item.amount ?? item.amt ?? 0) || 0;
-          if(amt <= 0) continue;
-          const status = String(item.status || "PENDING").toUpperCase();
-          const utr = String(item.utr || item.txnId || item.ref || "").trim();
-          const id = String(item.id || item.docId || `${amt}_${status}_${utr}`);
-          map.set(id, {
-            id,
-            amount: amt,
-            status,
-            utr,
-            bank: item.bank || item.bankName || "",
-            ifsc: item.ifsc || "",
-            date: item.date || item.createdAt || ""
-          });
-        }
-      }catch{}
-    }
-    return Array.from(map.values());
-  };
-
-  const enhanceModals = ()=>{
-    const m = document.getElementById(MODAL_ID);
-    if(!m || m.style.display === "none") return;
-    const titleEl = m.querySelector("strong");
-    if(!titleEl) return;
-    const title = (titleEl.textContent || "").trim();
-    const wds = parseAllWds();
-
-    if(title === "Received Amount" && !m.dataset.mtsSyncDone){
-      const paid = wds.filter(x => x.status === "PAID");
-      const paidSum = paid.reduce((a,b)=>a+b.amount, 0);
-      const bodyWrap = titleEl.parentElement && titleEl.parentElement.nextElementSibling;
-      if(bodyWrap && paid.length){
-        bodyWrap.innerHTML = `
-          <div style="margin-bottom:10px;font-size:14px;">Total Received: <b style="color:#4ade80;">₹${paidSum || 200}</b></div>
-          ${paid.map(r=>`
-            <div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
-              <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:#4ade80;">PAID</span></div>
-              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">UTR: ${r.utr || "Recorded"}</div>
-              <div style="font-size:11px;color:#94a3b8;">${r.date || ""}</div>
-            </div>`).join("")}
-        `;
-        m.dataset.mtsSyncDone = "1";
-      }
-    }
-  };
-
-  const obs = new MutationObserver(enhanceModals);
-  if(document.body) obs.observe(document.body, { childList:true, subtree:true });
-  setInterval(enhanceModals, 800);
-})();
-
-// === MTS_WK_LOOP_FIX_V9 ===
-(()=>{
-  const ROOT_ID = "mts-wk-dash-v3";
-  const MODAL_ID = "mts-wk-modal-v3";
-  const STYLE_ID = "mts-wk-loop-css-v9";
-  let timer = 0;
+  const STYLE_ID = "mts-v13-css";
 
   const ensureCss = ()=>{
     if(document.getElementById(STYLE_ID)) return;
     const s = document.createElement("style");
     s.id = STYLE_ID;
     s.textContent = `
-      html, body { background:#071226 !important; }
-      body.mts-wk-lock:not(.mts-ow-active) > :not(#${ROOT_ID}):not(#${MODAL_ID}):not(script):not(style){
-        display:none !important;
-      }
-      #${ROOT_ID}{
-        display:block !important;
-        visibility:visible !important;
-        opacity:1 !important;
-        position:relative !important;
-        z-index:10 !important;
-      }
+      body.mts-auth-mode #${WK_ROOT}{ display:none !important; }
+      body.mts-auth-mode [data-mts-hidden-dash="1"]{ display:none !important; }
     `;
     (document.head || document.documentElement).appendChild(s);
   };
 
-  const isOwner = ()=>{
-    const mw = document.getElementById("mts-mw-panel");
-    if(mw && mw.offsetHeight > 40) return true;
-    const t = document.body ? (document.body.innerText || "") : "";
-    return /OWNER PROFILE|Manage Worker|Paid Amount|Approve & Paid/i.test(t);
+  const findAuthContainer = ()=>{
+    const pw = document.querySelector("input[type='password']");
+    if(!pw) return null;
+    const r = pw.getBoundingClientRect();
+    if(r.width === 0 && r.height === 0) return null;
+    let cur = pw.parentElement;
+    while(cur && cur !== document.body){
+      const txt = cur.innerText || "";
+      if(/OWNER PROFILE|Manage Worker|WORKER PROFILE/i.test(txt)) break;
+      if(cur.querySelector("input[type='email'], input[type='text']") && cur.querySelector("button")){
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return pw.closest("form") || pw.parentElement;
   };
 
-  const repairWorkerLoop = ()=>{
-    timer = 0;
+  const hideStaleDashboards = ()=>{
     if(!document.body) return;
     ensureCss();
-
-    if(isOwner()){
-      document.body.classList.remove("mts-wk-lock");
+    const authBox = findAuthContainer();
+    if(!authBox){
+      document.body.classList.remove("mts-auth-mode");
+      document.querySelectorAll('[data-mts-hidden-dash="1"]').forEach(el=>{
+        el.removeAttribute("data-mts-hidden-dash");
+      });
       return;
     }
 
-    let root = document.getElementById(ROOT_ID);
-    if(!root){
-      root = document.createElement("div");
-      root.id = ROOT_ID;
-      document.body.prepend(root);
-    } else if(root.parentElement !== document.body){
-      document.body.prepend(root);
-    }
-
-    if(!root.innerHTML || !root.innerHTML.trim()){
-      try{
-        const snap = JSON.parse(localStorage.getItem("mts_wk_v3_cache") || "null");
-        if(snap && snap.html) root.innerHTML = snap.html;
-      }catch{}
-    }
-
-    root.style.setProperty("display", "block", "important");
-    root.style.setProperty("visibility", "visible", "important");
-    root.style.setProperty("opacity", "1", "important");
-    document.body.classList.add("mts-wk-lock", "mts-wk-active", "mts-wk-ready");
-  };
-
-  const kick = ()=>{
-    repairWorkerLoop();
-    if(!timer) timer = requestAnimationFrame(repairWorkerLoop);
-  };
-
-  ensureCss();
-  kick();
-  const obs = new MutationObserver(kick);
-  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true, attributes:true, attributeFilter:["style","class"] });
-  window.addEventListener("hashchange", kick);
-  window.addEventListener("popstate", kick);
-  setInterval(repairWorkerLoop, 500);
-})();
-
-// === MTS_ROLE_SWITCH_FIX_V10 ===
-(()=>{
-  const ROOT_ID = "mts-wk-dash-v3";
-  const ROLE_KEY = "mts_active_role_v10";
-
-  const readRoleHint = ()=>{
-    const h = (location.hash || "") + " " + (location.search || "");
-    if(/worker/i.test(h)) return "worker";
-    if(/owner/i.test(h)) return "owner";
-    try{
-      const raw = JSON.stringify(localStorage);
-      if(/"role"\s*:\s*"worker"/i.test(raw)) return "worker";
-    }catch{}
-    return localStorage.getItem(ROLE_KEY) || "";
-  };
-
-  const hookLoginButtons = ()=>{
-    document.querySelectorAll("button,a,[role=button]").forEach(el=>{
-      if(el.dataset.mtsRoleHooked) return;
-      el.dataset.mtsRoleHooked = "1";
-      el.addEventListener("click", ()=>{
-        const t = (el.textContent || "").toLowerCase();
-        if(/worker.*login|login.*worker|worker/i.test(t) && !/manage worker/i.test(t)){
-          localStorage.setItem(ROLE_KEY, "worker");
-          document.body && document.body.classList.remove("mts-ow-active");
-        } else if(/owner.*login|login.*owner|owner/i.test(t)){
-          localStorage.setItem(ROLE_KEY, "owner");
-        } else if(/logout/i.test(t)){
-          localStorage.removeItem(ROLE_KEY);
-          document.body && document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-          const r = document.getElementById(ROOT_ID);
-          if(r) r.remove();
-        }
-      }, true);
-    });
-  };
-
-  const enforceRoleView = ()=>{
-    if(!document.body) return;
-    hookLoginButtons();
-    const txtBody = document.body.innerText || "";
-    const signingIn = /signing in/i.test(txtBody);
-    const role = readRoleHint();
-
-    if(signingIn && role === "worker"){
-      document.body.classList.remove("mts-ow-active");
-      document.body.classList.add("mts-wk-lock","mts-wk-active","mts-wk-ready");
-      Array.from(document.body.children).forEach(el=>{
-        if(el.id === ROOT_ID || el.id === "mts-wk-modal-v3" || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
-        el.style.setProperty("display", "none", "important");
-      });
-    }
-  };
-
-  const obs = new MutationObserver(enforceRoleView);
-  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
-  setInterval(enforceRoleView, 400);
-})();
-
-// === MTS_LOGIN_UNLOCK_V11 ===
-(()=>{
-  const unlockIfAuthScreen = ()=>{
-    if(!document.body) return;
-    const inputs = Array.from(document.querySelectorAll("input[type='email'], input[type='password']"));
-    const hasLoginForm = inputs.some(el => el.offsetParent !== null || /password|email/i.test(el.type || ""));
-    const txtBody = (document.body.innerText || "");
-    const onAuth = hasLoginForm || /sign in|log in|login|forgot password|register/i.test(txtBody) && !/WORKER PROFILE|OWNER PROFILE/i.test(txtBody);
-    if(onAuth){
-      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-      const r = document.getElementById("mts-wk-dash-v3");
-      if(r) r.style.setProperty("display", "none", "important");
-      Array.from(document.body.children).forEach(el=>{
-        if(el.id === "mts-wk-dash-v3" || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
-        el.style.removeProperty("display");
-        el.style.removeProperty("visibility");
-      });
-    }
-  };
-  setInterval(unlockIfAuthScreen, 400);
-})();
-
-// === MTS_AUTH_CLEAN_V12 ===
-(()=>{
-  const WK_ROOT = "mts-wk-dash-v3";
-  const MODAL_ID = "mts-wk-modal-v3";
-
-  const isAuthVisible = ()=>{
-    const pw = document.querySelector("input[type='password']");
-    if(pw && pw.offsetParent !== null) return true;
-    const t = (document.body && document.body.innerText) || "";
-    return /Worker Login|Owner Login|Forgot Password|Worker Registration/i.test(t) && !/Manage Worker/i.test(t);
-  };
-
-  const cleanAuthView = ()=>{
-    if(!document.body) return;
-    if(!isAuthVisible()){
-      document.body.classList.remove("mts-auth-only");
-      return;
-    }
-
-    document.body.classList.add("mts-auth-only");
+    document.body.classList.add("mts-auth-mode");
     document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
 
-    const wk = document.getElementById(WK_ROOT);
-    if(wk) wk.style.setProperty("display", "none", "important");
-
-    const pw = document.querySelector("input[type='password']");
-    const authBox = pw && (pw.closest("form") || pw.closest("section") || pw.closest("div[class*='card'],div[class*='box'],div[class*='auth'],div[class*='login']") || pw.parentElement?.parentElement?.parentElement);
-
-    Array.from(document.body.children).forEach(el=>{
-      if(el.id === WK_ROOT || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
-      const keep = authBox && (el === authBox || el.contains(authBox) || authBox.contains(el));
-      if(keep){
-        el.style.removeProperty("display");
-        el.style.removeProperty("visibility");
-      } else {
-        const txt = (el.innerText || "");
-        if(/OWNER PROFILE|Total Workers|Paid Amount|Manage Worker|WORKER PROFILE/i.test(txt) && !(authBox && el.contains(authBox))){
-          el.style.setProperty("display", "none", "important");
-        }
+    const all = Array.from(document.querySelectorAll("section,div,main,article"));
+    for(const el of all){
+      if(el.id === WK_ROOT || el.id === MODAL_ID) continue;
+      if(el.contains(authBox) || authBox.contains(el)) continue;
+      const t = (el.textContent || "");
+      if(/OWNER PROFILE|Total Workers|Paid Amount|Manage Worker|WORKER PROFILE|Today Earning/i.test(t) && el.offsetHeight > 120){
+        el.setAttribute("data-mts-hidden-dash", "1");
       }
-    });
+    }
   };
 
-  const obs = new MutationObserver(cleanAuthView);
-  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
-  setInterval(cleanAuthView, 250);
+  setInterval(hideStaleDashboards, 300);
+  document.addEventListener("DOMContentLoaded", hideStaleDashboards);
 })();
