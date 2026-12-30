@@ -2478,15 +2478,34 @@ document.addEventListener("click", (e) => {
 })();
 
 
-// === MTS_WORKER_FULL_V4 ===
+
+// === MTS_WORKER_FULL_V5 ===
 (()=>{
   const ROOT_ID = "mts-wk-dash-v3";
   const MODAL_ID = "mts-wk-modal-v3";
+  const STYLE_ID = "mts-wk-lock-css-v5";
   let lastSig = "";
 
   const isOwnerView = ()=>{
     const t = document.body ? (document.body.innerText || "") : "";
     return /OWNER PROFILE|Manage Worker|Paid Amount/i.test(t);
+  };
+
+  const ensureLockStyle = ()=>{
+    if(document.getElementById(STYLE_ID)) return;
+    const st = document.createElement("style");
+    st.id = STYLE_ID;
+    st.textContent = `
+      body.mts-wk-active > :not(#${ROOT_ID}):not(#${MODAL_ID}):not(script):not(style){
+        display:none !important;
+        visibility:hidden !important;
+      }
+      #${ROOT_ID}{
+        position:relative !important;
+        z-index:10 !important;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(st);
   };
 
   const getStore = ()=>{
@@ -2535,17 +2554,12 @@ document.addEventListener("click", (e) => {
   };
 
   const hideLegacyOutside = ()=>{
-    document.querySelectorAll("body > *").forEach(el=>{
+    ensureLockStyle();
+    document.body.classList.add("mts-wk-active");
+    Array.from(document.body.children).forEach(el=>{
       if(el.id === ROOT_ID || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
       el.style.setProperty("display", "none", "important");
       el.style.setProperty("visibility", "hidden", "important");
-    });
-    document.querySelectorAll("div,section,article").forEach(el=>{
-      if(el.closest("#"+ROOT_ID) || el.closest("#"+MODAL_ID)) return;
-      const t = (el.innerText || "");
-      if(/Open File|Open PDF|Submit Work|Payment History|Completed Work/i.test(t) && t.length < 600){
-        el.style.setProperty("display", "none", "important");
-      }
     });
   };
 
@@ -2635,7 +2649,9 @@ document.addEventListener("click", (e) => {
   };
 
   const renderWorkerDash = (force=false)=>{
+    if(!document.body) return;
     if(isOwnerView()){
+      document.body.classList.remove("mts-wk-active");
       const old = document.getElementById(ROOT_ID);
       if(old) old.remove();
       lastSig = "";
@@ -2732,5 +2748,10 @@ document.addEventListener("click", (e) => {
     };
   };
 
-  setInterval(()=>renderWorkerDash(false), 1500);
+  renderWorkerDash(true);
+  document.addEventListener("DOMContentLoaded", ()=>renderWorkerDash(true));
+  window.addEventListener("pageshow", ()=>renderWorkerDash(true));
+  const obs = new MutationObserver(()=>{ if(!isOwnerView()) hideLegacyOutside(); });
+  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
+  setInterval(()=>renderWorkerDash(false), 2000);
 })();
