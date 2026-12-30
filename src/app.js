@@ -2828,7 +2828,8 @@ document.addEventListener("click", (e) => {
 
 // === MTS_AUTH_FIX_CLEAN ===
 (()=>{
-  const SCREENS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  const SCREENS = ["opening-screen","auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"];
+  let userNavigated = false;
   const showScreen = (targetId)=>{
     if(!document.body) return;
     SCREENS.forEach(id=>{
@@ -2854,11 +2855,15 @@ document.addEventListener("click", (e) => {
       const el = document.getElementById(id);
       return el && !el.classList.contains("hidden");
     });
-    showScreen(activeAuth || "auth-choice-screen");
+    if(activeAuth) return showScreen(activeAuth);
+    const op = document.getElementById("opening-screen");
+    if(op && !userNavigated) return showScreen("opening-screen");
+    showScreen("auth-choice-screen");
   };
   document.addEventListener("click",(e)=>{
     const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#switch-to-register-btn,#switch-to-worker-login-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#pending-back-to-login-btn");
     if(!btn) return;
+    userNavigated = true;
     const map = {
       "show-owner-login-btn":"owner-login-screen",
       "show-worker-login-btn":"worker-login-screen",
@@ -2875,6 +2880,7 @@ document.addEventListener("click", (e) => {
   document.addEventListener("submit",(e)=>{
     const f = e.target;
     if(!f || !f.id) return;
+    userNavigated = true;
     const emailVal = (f.querySelector('input[type="email"],#owner-email,#worker-login-email')?.value || "").trim();
     if(f.id === "owner-login-form" && emailVal.includes("@")){
       window.__mtsVerifiedRole = "owner";
@@ -2884,7 +2890,14 @@ document.addEventListener("click", (e) => {
       setTimeout(()=>showScreen("worker-dashboard-screen"), 250);
     }
   }, true);
-  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncGate);
-  else syncGate();
-  window.addEventListener("load", syncGate);
+  const start = ()=>{
+    syncGate();
+    if(!window.__mtsVerifiedRole && document.getElementById("opening-screen")){
+      setTimeout(()=>{
+        if(!window.__mtsVerifiedRole && !userNavigated) showScreen("auth-choice-screen");
+      }, 1800);
+    }
+  };
+  if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();
