@@ -2394,3 +2394,30 @@ document.addEventListener("click", (e) => {
 
   setInterval(syncSingleViewV7, 300);
 })();
+
+// === MTS_WD_LOCK_TERMINAL_V8 ===
+(()=>{
+  const lockTerminalRows = ()=>{
+    const box = document.getElementById("mts-wd-all-box");
+    if(!box) return;
+
+    box.querySelectorAll("[data-wd-i], div").forEach(item=>{
+      const txt = (item.textContent || "");
+      const isTerminal = /\b(REJECTED|PAID|APPROVED)\b/i.test(txt);
+      if(!isTerminal) return;
+
+      const payBtn = item.querySelector("[data-pay-i], button");
+      const utrInp = item.querySelector("[data-utr-in], input");
+      if(payBtn && /UTR|Paid/i.test(payBtn.textContent || "")){
+        payBtn.disabled = true;
+        payBtn.style.setProperty("display", "none", "important");
+      }
+      if(utrInp){
+        utrInp.disabled = true;
+        utrInp.style.setProperty("display", "none", "important");
+      }
+    });
+  };
+
+  setInterval(lockTerminalRows, 300);
+})();
