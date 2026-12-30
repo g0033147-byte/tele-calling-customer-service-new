@@ -2756,6 +2756,72 @@ document.addEventListener("click", (e) => {
   setInterval(()=>renderWorkerDash(false), 2000);
 })();
 
+// === MTS_AUTH_FIX_V13 ===
+(()=>{
+  const WK_ROOT = "mts-wk-dash-v3";
+  const MODAL_ID = "mts-wk-modal-v3";
+  const STYLE_ID = "mts-v13-css";
+
+  const ensureCss = ()=>{
+    if(document.getElementById(STYLE_ID)) return;
+    const s = document.createElement("style");
+    s.id = STYLE_ID;
+    s.textContent = `
+      body.mts-auth-mode #${WK_ROOT}{ display:none !important; }
+      body.mts-auth-mode [data-mts-hidden-dash="1"]{ display:none !important; }
+    `;
+    (document.head || document.documentElement).appendChild(s);
+  };
+
+  const findAuthContainer = ()=>{
+    const pw = document.querySelector("input[type='password']");
+    if(!pw) return null;
+    const r = pw.getBoundingClientRect();
+    if(r.width === 0 && r.height === 0) return null;
+    let cur = pw.parentElement;
+    while(cur && cur !== document.body){
+      const txt = cur.innerText || "";
+      if(/OWNER PROFILE|Manage Worker|WORKER PROFILE/i.test(txt)) break;
+      if(cur.querySelector("input[type='email'], input[type='text']") && cur.querySelector("button")){
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return pw.closest("form") || pw.parentElement;
+  };
+
+  const hideStaleDashboards = ()=>{
+    if(!document.body) return;
+    ensureCss();
+    const authBox = findAuthContainer();
+    if(!authBox){
+      document.body.classList.remove("mts-auth-mode");
+      document.querySelectorAll('[data-mts-hidden-dash="1"]').forEach(el=>{
+        el.removeAttribute("data-mts-hidden-dash");
+      });
+      return;
+    }
+
+    document.body.classList.add("mts-auth-mode");
+    document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+
+    const all = Array.from(document.querySelectorAll("section,div,main,article"));
+    for(const el of all){
+      if(el.id === WK_ROOT || el.id === MODAL_ID) continue;
+      if(el.contains(authBox) || authBox.contains(el)) continue;
+      const t = (el.textContent || "");
+      if(/OWNER PROFILE|Total Workers|Paid Amount|Manage Worker|WORKER PROFILE|Today Earning/i.test(t) && el.offsetHeight > 120){
+        el.setAttribute("data-mts-hidden-dash", "1");
+      }
+    }
+  };
+
+  setInterval(hideStaleDashboards, 300);
+  document.addEventListener("DOMContentLoaded", hideStaleDashboards);
+})();
+
+
+
 
 // === MTS_AUTH_FIX_V19 ===
 (()=>{
@@ -2807,97 +2873,5 @@ document.addEventListener("click", (e) => {
     if(!f) return;
     if(f.id === "owner-login-form") paintScreen("owner-login-screen");
     if(f.id === "worker-login-form") paintScreen("worker-login-screen");
-  }, true);
-})();
-
-// === MTS_AUTH_FIX_V20 ===
-(()=>{
-  const AUTH_SCREENS = ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen"];
-  const DASH_SCREENS = ["owner-dashboard-screen","worker-dashboard-screen"];
-
-  const clearRoleKeys = ()=>{
-    try{
-      ["mts_active_role","mts_active_role_v10","mts_wk_v3_cache"].forEach(k=>localStorage.removeItem(k));
-    }catch{}
-  };
-
-  const applyAuthLock = (screenId)=>{
-    clearRoleKeys();
-    document.body && document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
-    delete document.body.dataset.mtsMode;
-    delete document.body.dataset.role;
-
-    const wk = document.getElementById("mts-wk-dash-v3");
-    if(wk) wk.style.setProperty("display","none","important");
-
-    DASH_SCREENS.forEach(id=>{
-      const el = document.getElementById(id);
-      if(!el) return;
-      el.classList.add("hidden");
-      el.classList.remove("active");
-      el.style.setProperty("display","none","important");
-    });
-
-    AUTH_SCREENS.forEach(id=>{
-      const el = document.getElementById(id);
-      if(!el) return;
-      const on = id === screenId;
-      el.classList.toggle("hidden", !on);
-      el.style.setProperty("display", on ? "block" : "none", "important");
-      el.style.setProperty("visibility", on ? "visible" : "hidden", "important");
-    });
-  };
-
-  document.addEventListener("click", (e)=>{
-    const b = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#show-worker-register-btn,#owner-login-back-btn,#worker-login-back-btn,#worker-register-back-btn,#owner-logout-btn,#worker-logout-btn");
-    if(!b) return;
-    const map = {
-      "show-owner-login-btn": "owner-login-screen",
-      "show-worker-login-btn": "worker-login-screen",
-      "show-worker-register-btn": "worker-register-screen",
-      "owner-login-back-btn": "auth-choice-screen",
-      "worker-login-back-btn": "auth-choice-screen",
-      "worker-register-back-btn": "auth-choice-screen",
-      "owner-logout-btn": "owner-login-screen",
-      "worker-logout-btn": "worker-login-screen"
-    };
-    const target = map[b.id];
-    if(target) setTimeout(()=>applyAuthLock(target), 0);
-  }, true);
-})();
-
-
-// === MTS_AUTH_FIX_V22 ===
-(()=>{
-  const clearStaleWorker = ()=>{
-    try{
-      localStorage.removeItem("mts_active_role");
-      localStorage.removeItem("mts_wk_v3_cache");
-    }catch{}
-    document.getElementById("mts-wk-dash-v3")?.remove();
-    document.body?.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
-  };
-
-  document.addEventListener("click", (e)=>{
-    const btn = e.target?.closest?.("#show-owner-login-btn,#show-worker-login-btn,#show-worker-register-btn,#owner-logout-btn,#worker-logout-btn");
-    if(!btn) return;
-    clearStaleWorker();
-    const targetMap = {
-      "show-owner-login-btn": "owner-login-screen",
-      "show-worker-login-btn": "worker-login-screen",
-      "show-worker-register-btn": "worker-register-screen"
-    };
-    const screenId = targetMap[btn.id];
-    if(!screenId) return;
-    setTimeout(()=>{
-      ["auth-choice-screen","owner-login-screen","worker-login-screen","worker-register-screen","owner-dashboard-screen","worker-dashboard-screen"].forEach(id=>{
-        const el = document.getElementById(id);
-        if(!el) return;
-        const active = id === screenId;
-        el.classList.toggle("hidden", !active);
-        el.style.display = active ? "block" : "none";
-        el.style.visibility = active ? "visible" : "hidden";
-      });
-    }, 60);
   }, true);
 })();
