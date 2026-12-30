@@ -3026,3 +3026,51 @@ document.addEventListener("click", (e) => {
   };
   setInterval(unlockIfAuthScreen, 400);
 })();
+
+// === MTS_AUTH_CLEAN_V12 ===
+(()=>{
+  const WK_ROOT = "mts-wk-dash-v3";
+  const MODAL_ID = "mts-wk-modal-v3";
+
+  const isAuthVisible = ()=>{
+    const pw = document.querySelector("input[type='password']");
+    if(pw && pw.offsetParent !== null) return true;
+    const t = (document.body && document.body.innerText) || "";
+    return /Worker Login|Owner Login|Forgot Password|Worker Registration/i.test(t) && !/Manage Worker/i.test(t);
+  };
+
+  const cleanAuthView = ()=>{
+    if(!document.body) return;
+    if(!isAuthVisible()){
+      document.body.classList.remove("mts-auth-only");
+      return;
+    }
+
+    document.body.classList.add("mts-auth-only");
+    document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+
+    const wk = document.getElementById(WK_ROOT);
+    if(wk) wk.style.setProperty("display", "none", "important");
+
+    const pw = document.querySelector("input[type='password']");
+    const authBox = pw && (pw.closest("form") || pw.closest("section") || pw.closest("div[class*='card'],div[class*='box'],div[class*='auth'],div[class*='login']") || pw.parentElement?.parentElement?.parentElement);
+
+    Array.from(document.body.children).forEach(el=>{
+      if(el.id === WK_ROOT || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+      const keep = authBox && (el === authBox || el.contains(authBox) || authBox.contains(el));
+      if(keep){
+        el.style.removeProperty("display");
+        el.style.removeProperty("visibility");
+      } else {
+        const txt = (el.innerText || "");
+        if(/OWNER PROFILE|Total Workers|Paid Amount|Manage Worker|WORKER PROFILE/i.test(txt) && !(authBox && el.contains(authBox))){
+          el.style.setProperty("display", "none", "important");
+        }
+      }
+    });
+  };
+
+  const obs = new MutationObserver(cleanAuthView);
+  if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
+  setInterval(cleanAuthView, 250);
+})();
