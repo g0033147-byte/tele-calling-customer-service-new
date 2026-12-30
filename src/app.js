@@ -2477,10 +2477,12 @@ document.addEventListener("click", (e) => {
   setInterval(cleanWorkerShell, 350);
 })();
 
-// === MTS_WORKER_FULL_V3 ===
+
+// === MTS_WORKER_FULL_V4 ===
 (()=>{
   const ROOT_ID = "mts-wk-dash-v3";
   const MODAL_ID = "mts-wk-modal-v3";
+  let lastSig = "";
 
   const isOwnerView = ()=>{
     const t = document.body ? (document.body.innerText || "") : "";
@@ -2532,12 +2534,27 @@ document.addEventListener("click", (e) => {
     return { todayEarning, totalEarning, receivedAmount, pendingHold, available, wds };
   };
 
+  const hideLegacyOutside = ()=>{
+    document.querySelectorAll("body > *").forEach(el=>{
+      if(el.id === ROOT_ID || el.id === MODAL_ID || el.tagName === "SCRIPT" || el.tagName === "STYLE") return;
+      el.style.setProperty("display", "none", "important");
+      el.style.setProperty("visibility", "hidden", "important");
+    });
+    document.querySelectorAll("div,section,article").forEach(el=>{
+      if(el.closest("#"+ROOT_ID) || el.closest("#"+MODAL_ID)) return;
+      const t = (el.innerText || "");
+      if(/Open File|Open PDF|Submit Work|Payment History|Completed Work/i.test(t) && t.length < 600){
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+  };
+
   const openModal = (title, bodyHtml)=>{
     let m = document.getElementById(MODAL_ID);
     if(!m){
       m = document.createElement("div");
       m.id = MODAL_ID;
-      m.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:14px;";
+      m.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.85);display:flex;align-items:center;justify-content:center;padding:14px;";
       document.body.appendChild(m);
     }
     m.innerHTML = `
@@ -2599,7 +2616,8 @@ document.addEventListener("click", (e) => {
         localStorage.setItem("mts_wk_wd_list", JSON.stringify(cur));
         setStore({ ...st, bank, ifsc });
         document.getElementById(MODAL_ID).style.display = "none";
-        renderWorkerDash();
+        lastSig = "";
+        renderWorkerDash(true);
       };
     } else if(key === "projects"){
       openModal("My Projects", `<div style="font-size:13px;line-height:1.6;">• Telecalling KYC & SIP Follow-up — <b>Active</b><br>• वीडियो एडिटिंग कैसे सीखें (PDF Guide) — <b>₹199</b></div>`);
@@ -2616,31 +2634,31 @@ document.addEventListener("click", (e) => {
     }
   };
 
-  const renderWorkerDash = ()=>{
+  const renderWorkerDash = (force=false)=>{
     if(isOwnerView()){
       const old = document.getElementById(ROOT_ID);
       if(old) old.remove();
+      lastSig = "";
       return;
     }
 
-    // Hide stale/blank/legacy blocks outside our clean worker root
-    document.querySelectorAll("body > div, body > section, body > main").forEach(el=>{
-      if(el.id === ROOT_ID || el.id === MODAL_ID) return;
-      const txt = (el.innerText || "").trim();
-      if(!txt || /Submit Work|Payment History|Completed Work|No motivational videos/i.test(txt)){
-        el.style.setProperty("display", "none", "important");
-      }
-    });
+    hideLegacyOutside();
 
     const e = computeEarnings();
     const st = getStore();
     const name = (st.name || "WORKER NAME").toUpperCase();
+    const sig = JSON.stringify([name, !!st.photo, e.todayEarning, e.totalEarning, e.receivedAmount, e.pendingHold, e.wds.length]);
+
     let root = document.getElementById(ROOT_ID);
     if(!root){
       root = document.createElement("div");
       root.id = ROOT_ID;
       document.body.prepend(root);
+      force = true;
     }
+
+    if(!force && sig === lastSig) return;
+    lastSig = sig;
 
     root.style.cssText = "min-height:100vh;background:#071226;color:#f8fafc;padding:14px;font-family:system-ui,sans-serif;box-sizing:border-box;";
     root.innerHTML = `
@@ -2702,11 +2720,11 @@ document.addEventListener("click", (e) => {
       const f = ev.target.files && ev.target.files[0];
       if(!f) return;
       const r = new FileReader();
-      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); renderWorkerDash(); };
+      r.onload = ()=>{ setStore({ ...getStore(), photo: r.result }); lastSig = ""; renderWorkerDash(true); };
       r.readAsDataURL(f);
     };
     const photoRm = document.getElementById("mts-wk-photo-rm");
-    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); renderWorkerDash(); };
+    if(photoRm) photoRm.onclick = ()=>{ const s = getStore(); delete s.photo; setStore(s); lastSig = ""; renderWorkerDash(true); };
     const logoutBtn = document.getElementById("mts-wk-logout");
     if(logoutBtn) logoutBtn.onclick = ()=>{
       const b = Array.from(document.querySelectorAll("button")).find(x => /logout/i.test(x.textContent || "") && !x.closest("#"+ROOT_ID));
@@ -2714,5 +2732,5 @@ document.addEventListener("click", (e) => {
     };
   };
 
-  setInterval(renderWorkerDash, 600);
+  setInterval(()=>renderWorkerDash(false), 1500);
 })();
