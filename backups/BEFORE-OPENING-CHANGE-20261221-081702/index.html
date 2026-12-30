@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101d3a">
+  <meta name="description" content="Tele Calling Customer Service Portal">
+  <title>Tele Calling Customer Service</title>
+
+  <link rel="stylesheet" href="style.css">
+
+  <style>
+    .portal-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-top: 24px;
+    }
+
+    .portal-card {
+      background: #fff;
+      color: #101d3a;
+      border: 1px solid #e5bd70;
+      border-radius: 18px;
+      padding: 22px 18px;
+      box-shadow: 0 10px 28px rgba(0,0,0,.2);
+    }
+
+    .portal-card h2 {
+      color: #101d3a;
+      font-size: 21px;
+      margin-bottom: 8px;
+    }
+
+    .portal-card p {
+      color: #667085;
+      font-size: 13px;
+      margin-bottom: 15px;
+    }
+
+    .portal-card button {
+      width: 100%;
+      min-height: 48px;
+      border: 0;
+      border-radius: 10px;
+      margin-top: 9px;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .owner-portal button {
+      background: #101d3a;
+      color: #fff;
+    }
+
+    .worker-login-button {
+      background: #2878e5;
+      color: #fff;
+    }
+
+    .worker-register-button {
+      background: #e5bd70;
+      color: #101d3a;
+    }
+
+    .portal-icon {
+      font-size: 30px;
+      margin-bottom: 9px;
+    }
+
+    @media (min-width: 600px) {
+      .portal-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .auth-brand {
+      text-align: center;
+      color: #e5bd70;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 16px;
+    }
+
+    #profileRole {
+      color: #e5bd70;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    #mainNavigation button.active {
+      background: #edf3fc;
+      color: #2878e5;
+    }
+
+    #logoutBtn:active,
+    .portal-card button:active {
+      transform: scale(.98);
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- WELCOME / PORTAL SELECTION -->
+  <section id="welcomeSection" class="welcome-section">
+    <div class="welcome-content">
+
+      <div class="welcome-logo">
+        <img
+          src="tele-calling-welcome-logo.png"
+          alt="Tele Calling Customer Service Logo">
+      </div>
+
+      <h1>TELE CALLING</h1>
+      <h2>CUSTOMER SERVICE</h2>
+
+      <p class="tagline">Welcome to Our Platform</p>
+      <p class="platform-name">
+        Your Work. Your Growth. Your Opportunity.
+      </p>
+
+      <div class="portal-grid">
+
+        <!-- OWNER PORTAL -->
+        <div class="portal-card owner-portal">
+          <div class="portal-icon">👑</div>
+          <h2>Owner Portal</h2>
+          <p>Owner Gangadhar के लिए सुरक्षित Login</p>
+
+          <button id="ownerLoginBtn" type="button">
+            OWNER LOGIN
+          </button>
+        </div>
+
+        <!-- WORKER PORTAL -->
+        <div class="portal-card worker-portal">
+          <div class="portal-icon">👥</div>
+          <h2>Worker Portal</h2>
+          <p>Workers Login करें या नया Account बनाएँ</p>
+
+          <button
+            id="workerLoginBtn"
+            class="worker-login-button"
+            type="button">
+            WORKER LOGIN
+          </button>
+
+          <button
+            id="welcomeRegisterBtn"
+            class="worker-register-button"
+            type="button">
+            WORKER REGISTRATION
+          </button>
+        </div>
+
+      </div>
+
+      <p class="welcome-footer">
+        Tele Calling Customer Service
+      </p>
+
+    </div>
+  </section>
+
+
+  <!-- LOGIN PAGE -->
+  <section id="loginSection" class="auth-section" hidden>
+    <div class="auth-card">
+
+      <button
+        id="backToWelcomeLogin"
+        class="back-button"
+        type="button">
+        ← Back to Portals
+      </button>
+
+      <div class="auth-brand">
+        TELE CALLING CUSTOMER SERVICE
+      </div>
+
+      <div class="app-logo">🔐</div>
+
+      <h1 id="loginHeading">LOGIN</h1>
+
+      <p id="loginDescription"></p>
+
+      <form id="loginForm">
+
+        <input type="hidden" id="loginRole">
+
+        <label for="loginEmail">Email Address</label>
+        <input
+          id="loginEmail"
+          type="email"
+          placeholder="Enter your email"
+          autocomplete="username"
+          required>
+
+        <label for="loginPassword">Password</label>
+        <input
+          id="loginPassword"
+          type="password"
+          placeholder="Enter your password"
+          autocomplete="current-password"
+          required>
+
+        <button type="submit">LOGIN</button>
+
+      </form>
+
+      <button id="forgotPasswordBtn" type="button">
+        Forgot Password?
+      </button>
+
+      <p id="loginMessage" aria-live="polite"></p>
+
+    </div>
+  </section>
+
+
+  <!-- WORKER REGISTRATION PAGE -->
+  <section id="registrationSection" class="auth-section" hidden>
+    <div class="auth-card">
+
+      <button
+        id="backToWelcomeRegister"
+        class="back-button"
+        type="button">
+        ← Back to Portals
+      </button>
+
+      <div class="auth-brand">
+        TELE CALLING CUSTOMER SERVICE
+      </div>
+
+      <div class="app-logo">👤</div>
+
+      <h1>WORKER REGISTRATION</h1>
+      <h3>Create Your Account</h3>
+
+      <p>
+        Registration के बाद Owner की Approval आवश्यक है।
+      </p>
+
+      <form id="registrationForm">
+
+        <label for="regName">Full Name</label>
+        <input
+          id="regName"
+          type="text"
+          placeholder="Enter your full name"
+          autocomplete="name"
+          required>
+
+        <label for="regEmail">Email Address</label>
+        <input
+          id="regEmail"
+          type="email"
+          placeholder="Enter your email"
+          autocomplete="email"
+          required>
+
+        <label for="regMobile">Mobile Number</label>
+        <input
+          id="regMobile"
+          type="tel"
+          placeholder="Enter your mobile number"
+          autocomplete="tel"
+          required>
+
+        <label for="regPassword">Password</label>
+        <input
+          id="regPassword"
+          type="password"
+          placeholder="Create password (minimum 6 characters)"
+          minlength="6"
+          autocomplete="new-password"
+          required>
+
+        <button type="submit">REGISTER</button>
+
+      </form>
+
+      <p id="registrationMessage" aria-live="polite"></p>
+
+    </div>
+  </section>
+
+
+  <!-- OWNER / WORKER DASHBOARD -->
+  <section id="appSection" hidden>
+
+    <header class="main-header">
+
+      <button
+        id="menuToggle"
+        type="button"
+        aria-label="Toggle navigation">
+        ☰
+      </button>
+
+      <div>
+        <h2>Tele Calling Customer Service</h2>
+        <h3 id="profileName">Gangadhar</h3>
+      </div>
+
+      <span id="profileRole">Owner</span>
+
+    </header>
+
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar">
+
+      <div class="profile-info">
+
+        <div class="profile-avatar">T</div>
+
+        <h3 id="sidebarProfileName">
+          Tele Calling Customer Service
+        </h3>
+
+        <p id="sidebarProfileRole">
+          Welcome
+        </p>
+
+      </div>
+
+      <nav id="mainNavigation"></nav>
+
+      <button id="logoutBtn" type="button">
+        LOGOUT
+      </button>
+
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main id="pageContent">
+
+      <div id="dashboardPage">
+        <h2>Dashboard</h2>
+        <p>Welcome to Tele Calling Customer Service</p>
+      </div>
+
+    </main>
+
+  </section>
+
+
+  <!-- FIREBASE APPLICATION -->
+  <script type="module" src="app.js"></script>
+
+</body>
+</html>

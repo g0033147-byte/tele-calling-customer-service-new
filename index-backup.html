@@ -1,0 +1,161 @@
+
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101d3a">
+  <title>Tele Calling Customer Service</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- WELCOME DASHBOARD -->
+  <section id="welcomeSection" class="welcome-section">
+    <div class="welcome-content">
+
+      <div class="welcome-logo">
+        <img src="tele-calling-welcome-logo.png"
+             alt="Tele Calling Customer Service Logo">
+      </div>
+
+      <h1>TELE CALLING</h1>
+      <h2>CUSTOMER SERVICE</h2>
+
+      <h3 class="tagline">Grow Together... Earn Together...</h3>
+      <p class="platform-name">
+        Multi-Company Affiliate &amp; Reseller Platform
+      </p>
+
+      <div class="welcome-card">
+        <h2>Welcome to Our Platform</h2>
+        <p>Your Work. Your Growth. Your Opportunity.</p>
+
+        <button type="button" id="ownerLoginBtn">
+          OWNER LOGIN
+        </button>
+
+        <button type="button" id="workerLoginBtn">
+          WORKER LOGIN
+        </button>
+
+        <button type="button" id="welcomeRegisterBtn">
+          WORKER REGISTRATION
+        </button>
+      </div>
+
+      <p class="welcome-footer">
+        Together We Grow • Together We Earn
+      </p>
+    </div>
+  </section>
+
+  <!-- LOGIN SECTION -->
+  <section id="loginSection" class="auth-section" hidden>
+    <div class="auth-card">
+
+      <button type="button" class="back-button" id="backToWelcomeLogin">
+        ← Back to Welcome
+      </button>
+
+      <div class="app-logo">🎧</div>
+      <h1>TELE CALLING</h1>
+      <h2>CUSTOMER SERVICE</h2>
+
+      <h3 id="loginHeading">Login</h3>
+      <p id="loginDescription">अपने अकाउंट में Login करें</p>
+
+      <form id="loginForm">
+        <input type="hidden" id="loginRole" value="">
+
+        <label>Email Address</label>
+        <input type="email" id="loginEmail"
+               placeholder="अपना Email लिखें" required>
+
+        <label>Password</label>
+        <input type="password" id="loginPassword"
+               placeholder="अपना Password लिखें" required>
+
+        <button type="submit">Login</button>
+      </form>
+
+      <button type="button" id="forgotPasswordBtn">
+        Forgot Password?
+      </button>
+
+      <p id="loginMessage"></p>
+    </div>
+  </section>
+
+  <!-- WORKER REGISTRATION -->
+  <section id="registrationSection" class="auth-section" hidden>
+    <div class="auth-card">
+
+      <button type="button" class="back-button"
+              id="backToWelcomeRegister">
+        ← Back to Welcome
+      </button>
+
+      <div class="app-logo">🎧</div>
+      <h1>WORKER REGISTRATION</h1>
+      <p>नया Worker Account बनाने के लिए आवेदन करें</p>
+
+      <form id="registrationForm">
+        <label>Full Name</label>
+        <input type="text" id="regName"
+               placeholder="पूरा नाम" required>
+
+        <label>Email Address</label>
+        <input type="email" id="regEmail"
+               placeholder="Email Address" required>
+
+        <label>Mobile Number</label>
+        <input type="tel" id="regMobile"
+               placeholder="Mobile Number" required>
+
+        <label>Password</label>
+        <input type="password" id="regPassword"
+               placeholder="Password" required minlength="6">
+
+        <button type="submit">Submit Registration</button>
+      </form>
+
+      <p id="registrationMessage"></p>
+    </div>
+  </section>
+
+  <!-- MAIN OWNER / WORKER APP -->
+  <section id="appSection" hidden>
+
+    <header class="main-header">
+      <div>
+        <h2>TELE CALLING</h2>
+        <h3>CUSTOMER SERVICE</h3>
+      </div>
+      <button type="button" id="menuToggle">☰</button>
+    </header>
+
+    <aside id="sidebar">
+      <div class="profile-info">
+        <div class="profile-avatar">G</div>
+        <h3 id="profileName">Gangadhar</h3>
+        <p id="profileRole">Owner</p>
+      </div>
+
+      <nav id="mainNavigation"></nav>
+
+      <button type="button" id="logoutBtn">Logout</button>
+    </aside>
+
+    <main id="pageContent">
+      <div id="dashboardPage">
+        <h2 id="dashboardTitle">Dashboard</h2>
+        <p>Welcome to Tele Calling Customer Service</p>
+      </div>
+    </main>
+
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

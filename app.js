@@ -24,7 +24,7 @@ import {
 // ==========================================
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAgNfCot_m-SfJelIk5zJWymyPi_2iquvc",
+   apiKey: "AIzaSyAgNfCot_m-SfJelIk5zJWymyPi_2iquvc",
   authDomain: "tele-calling-customer-service.firebaseapp.com",
   projectId: "tele-calling-customer-service",
   storageBucket: "tele-calling-customer-service.firebasestorage.app",
@@ -514,34 +514,17 @@ function openPage(page) {
   const isOwner = currentUserData.role === "owner";
 
   const ownerPages = [
-    "dashboard",
-    "profile",
-    "requests",
-    "workers",
-    "projects",
-    "reports",
-    "payments",
-    "paymentHistory",
-    "withdrawals",
-    "settings"
+    "dashboard", "profile", "requests", "workers", "projects",
+    "reports", "payments", "paymentHistory", "withdrawals", "settings"
   ];
 
   const workerPages = [
-    "dashboard",
-    "profile",
-    "earnings",
-    "training",
-    "support",
-    "settings"
+    "dashboard", "profile", "earnings", "training", "support", "settings"
   ];
-
-  // Prevent access to pages outside the user's role.
 
   const allowedPages = isOwner ? ownerPages : workerPages;
 
-  if (!allowedPages.includes(page)) {
-    return;
-  }
+  if (!allowedPages.includes(page)) return;
 
   const pageTitles = {
     dashboard: "Dashboard",
@@ -561,14 +544,147 @@ function openPage(page) {
 
   const title = pageTitles[page];
 
-  pageContent.innerHTML = `
-    <div id="dashboardPage">
-      <h2>${title}</h2>
-      <p>Welcome to Tele Calling Customer Service</p>
-      <p>Hello, ${isOwner ? "Gangadhar" : "Worker"}</p>
-      <p>${isOwner ? "Owner Dashboard" : "Worker Dashboard"}</p>
-    </div>
-  `;
+  if (isOwner && page === "dashboard") {
+    const summaries = [
+      ["👥", "Total Workers"],
+      ["📁", "Projects"],
+      ["💰", "Total Earnings"],
+      ["💳", "Paid Amount"]
+    ];
+
+    const management = [
+      ["👤", "Profile", "profile"],
+      ["📩", "Requests", "requests"],
+      ["👥", "Workers", "workers"],
+      ["📁", "Projects", "projects"],
+      ["📋", "Work Reports", "reports"],
+      ["💰", "Payments", "payments"],
+      ["📜", "Payment History", "paymentHistory"],
+      ["🏦", "Withdrawals", "withdrawals"],
+      ["⚙️", "Settings", "settings"]
+    ];
+
+    pageContent.innerHTML = `
+      <section class="owner-dashboard">
+        <div class="owner-welcome">
+          <div>
+            <h2>Welcome, Gangadhar 👑</h2>
+            <p>Owner Dashboard</p>
+          </div>
+          <span class="owner-status">● Owner</span>
+        </div>
+
+        <div class="owner-summary-grid">
+          ${summaries.map(item => `
+            <div class="owner-summary-card">
+              <span>${item[0]}</span>
+              <strong>—</strong>
+              <small>${item[1]}</small>
+            </div>
+          `).join("")}
+        </div>
+
+        <h3 class="owner-section-title">Manage Your Business</h3>
+
+        <div class="owner-management-grid">
+          ${management.map(item => `
+            <button type="button"
+              class="owner-management-card"
+              data-owner-page="${item[2]}">
+              <span>${item[0]}</span>
+              <strong>${item[1]}</strong>
+            </button>
+          `).join("")}
+        </div>
+
+        <p class="owner-dashboard-footer">
+          Tele Calling Customer Service
+        </p>
+      </section>
+    `;
+
+    pageContent.querySelectorAll("[data-owner-page]").forEach(button => {
+      button.addEventListener("click", () => {
+        openPage(button.dataset.ownerPage);
+      });
+    });
+
+  } else if (!isOwner && page === "dashboard") {
+    const workerName = currentUserData.name || "Worker";
+
+    const summaries = [
+      ["💰", "—", "Today's Earnings"],
+      ["📈", "—", "Total Earnings"],
+      ["⏳", "—", "Pending Work"],
+      ["✅", "—", "Approved Work"]
+    ];
+
+    const workerMenu = [
+      ["👤", "My Profile", "profile"],
+      ["💵", "My Earnings", "earnings"],
+      ["🎓", "Training", "training"],
+      ["🎧", "Support", "support"],
+      ["⚙️", "Settings", "settings"]
+    ];
+
+    pageContent.innerHTML = `
+      <section class="worker-dashboard">
+        <div class="worker-welcome">
+          <div>
+            <h2>Welcome, ${workerName} 👋</h2>
+            <p>Your Worker Dashboard</p>
+          </div>
+          <span class="worker-status">● Worker</span>
+        </div>
+
+        <div class="worker-summary-grid">
+          ${summaries.map(item => `
+            <div class="worker-summary-card">
+              <span>${item[0]}</span>
+              <strong>${item[1]}</strong>
+              <small>${item[2]}</small>
+            </div>
+          `).join("")}
+        </div>
+
+        <h3 class="worker-section-title">My Work</h3>
+        <div class="worker-menu-grid">
+          ${workerMenu.map(item => `
+            <button type="button"
+              class="worker-menu-card"
+              data-worker-page="${item[2]}">
+              <span>${item[0]}</span>
+              <strong>${item[1]}</strong>
+            </button>
+          `).join("")}
+        </div>
+
+        <h3 class="worker-section-title">🎬 Motivational Videos</h3>
+        <div class="worker-video-section">
+          <div class="worker-video-placeholder">▶</div>
+          <p>Motivational videos will appear here.</p>
+        </div>
+
+        <p class="worker-dashboard-footer">Tele Calling Customer Service</p>
+      </section>
+    `;
+
+    pageContent.querySelectorAll("[data-worker-page]").forEach(button => {
+      button.addEventListener("click", () => {
+        openPage(button.dataset.workerPage);
+      });
+    });
+
+  } else {
+    pageContent.innerHTML = `
+      <div id="dashboardPage">
+        <h2>${title}</h2>
+        <p>Welcome to Tele Calling Customer Service</p>
+        <p>Hello, ${isOwner ? "Gangadhar" : "Worker"}</p>
+        <p>${isOwner ? "Owner Dashboard" : "Worker Dashboard"}</p>
+      </div>
+    `;
+  }
 
   if (window.innerWidth < 768) {
     sidebar.style.display = "none";
@@ -581,7 +697,6 @@ function openPage(page) {
     );
   });
 }
-
 
 // ==========================================
 // 12. MOBILE MENU
@@ -625,6 +740,20 @@ logoutBtn.addEventListener("click", async () => {
 // 14. INITIAL SCREEN
 // ==========================================
 
-// App खुलने पर सबसे पहले Welcome Screen दिखेगी.
+// App खुलने पर 3 सेकंड Opening, फिर Welcome Screen.
+const openingSection = document.getElementById("openingSection");
 
-showWelcome();
+function showOpening() {
+  openingSection.hidden = false;
+  welcomeSection.hidden = true;
+  loginSection.hidden = true;
+  registrationSection.hidden = true;
+  appSection.hidden = true;
+
+  window.setTimeout(() => {
+    openingSection.hidden = true;
+    showWelcome();
+  }, 3000);
+}
+
+showOpening();

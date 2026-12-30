@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101d3a">
+  <title>Tele Calling Customer Service</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- WELCOME PAGE -->
+  <section id="welcomeSection" class="welcome-section">
+    <div class="welcome-content">
+
+      <div class="welcome-logo">
+        <img src="tele-calling-welcome-logo.png"
+             alt="Tele Calling Customer Service Logo">
+      </div>
+
+      <h1>TELE CALLING</h1>
+      <h2>CUSTOMER SERVICE</h2>
+
+      <p class="tagline">Grow Together... Earn Together...</p>
+      <p class="platform-name">
+        Multi-Company Affiliate &amp; Reseller Platform
+      </p>
+
+      <div class="welcome-card">
+        <h2>Welcome to Our Platform</h2>
+        <p>Your Work. Your Growth. Your Opportunity.</p>
+
+        <button id="ownerLoginBtn" type="button">
+          OWNER LOGIN
+        </button>
+
+        <button id="workerLoginBtn" type="button">
+          WORKER LOGIN
+        </button>
+
+        <button id="welcomeRegisterBtn" type="button">
+          WORKER REGISTRATION
+        </button>
+      </div>
+
+      <p class="welcome-footer">
+        Together We Grow • Together We Earn
+      </p>
+    </div>
+  </section>
+
+  <!-- LOGIN PAGE -->
+  <section id="loginSection" class="auth-section" hidden>
+    <div class="auth-card">
+      <button id="backToWelcomeLogin"
+              class="back-button" type="button">
+        ← Back
+      </button>
+
+      <div class="app-logo">👤</div>
+      <h1 id="loginHeading">LOGIN</h1>
+      <p id="loginDescription"></p>
+
+      <form id="loginForm">
+        <input type="hidden" id="loginRole">
+
+        <label for="loginEmail">Email Address</label>
+        <input id="loginEmail" type="email"
+               placeholder="Enter your email" required>
+
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password"
+               placeholder="Enter your password" required>
+
+        <button type="submit">LOGIN</button>
+      </form>
+
+      <button id="forgotPasswordBtn" type="button">
+        Forgot Password?
+      </button>
+
+      <p id="loginMessage" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- WORKER REGISTRATION PAGE -->
+  <section id="registrationSection" class="auth-section" hidden>
+    <div class="auth-card">
+      <button id="backToWelcomeRegister"
+              class="back-button" type="button">
+        ← Back
+      </button>
+
+      <h1>WORKER REGISTRATION</h1>
+      <h3>Create Your Account</h3>
+
+      <form id="registrationForm">
+        <label for="regName">Full Name</label>
+        <input id="regName" type="text"
+               placeholder="Enter your full name" required>
+
+        <label for="regEmail">Email Address</label>
+        <input id="regEmail" type="email"
+               placeholder="Enter your email" required>
+
+        <label for="regMobile">Mobile Number</label>
+        <input id="regMobile" type="tel"
+               placeholder="Enter your mobile number" required>
+
+        <label for="regPassword">Password</label>
+        <input id="regPassword" type="password"
+               placeholder="Create password (minimum 6 characters)"
+               minlength="6" required>
+
+        <button type="submit">REGISTER</button>
+      </form>
+
+      <p id="registrationMessage" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- MAIN OWNER / WORKER APP -->
+  <section id="appSection" hidden>
+
+    <header class="main-header">
+      <button id="menuToggle" type="button"
+              aria-label="Toggle menu">☰</button>
+
+      <div>
+        <h2>Tele Calling Customer Service</h2>
+        <h3 id="profileName">Gangadhar</h3>
+      </div>
+
+      <span id="profileRole">Owner</span>
+    </header>
+
+    <aside id="sidebar">
+      <div class="profile-info">
+        <div class="profile-avatar">T</div>
+        <h3 id="sidebarProfileName">Tele Calling</h3>
+        <p id="sidebarProfileRole">Customer Service</p>
+      </div>
+
+      <nav id="mainNavigation"></nav>
+
+      <button id="logoutBtn" type="button">LOGOUT</button>
+    </aside>
+
+    <main id="pageContent"></main>
+
+  </section>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,161 +1,1354 @@
-
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101d3a">
-  <title>Tele Calling Customer Service</title>
-  <link rel="stylesheet" href="style.css">
-</head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="description" content="My Telecalling Service (MTS) - Owner and Worker Management Portal" />
+  <title>My Telecalling Service</title>
+  </head>
 <body>
-
-  <!-- WELCOME DASHBOARD -->
-  <section id="welcomeSection" class="welcome-section">
-    <div class="welcome-content">
-
-      <div class="welcome-logo">
-        <img src="tele-calling-welcome-logo.png"
-             alt="Tele Calling Customer Service Logo">
+  <div id="app">
+    <!-- Global Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden" role="status" aria-live="polite" aria-busy="true">
+      <div class="loading-card">
+        <div class="spinner" aria-hidden="true"></div>
+        <p id="loading-text">Please wait...</p>
       </div>
-
-      <h1>TELE CALLING</h1>
-      <h2>CUSTOMER SERVICE</h2>
-
-      <h3 class="tagline">Grow Together... Earn Together...</h3>
-      <p class="platform-name">
-        Multi-Company Affiliate &amp; Reseller Platform
-      </p>
-
-      <div class="welcome-card">
-        <h2>Welcome to Our Platform</h2>
-        <p>Your Work. Your Growth. Your Opportunity.</p>
-
-        <button type="button" id="ownerLoginBtn">
-          OWNER LOGIN
-        </button>
-
-        <button type="button" id="workerLoginBtn">
-          WORKER LOGIN
-        </button>
-
-        <button type="button" id="welcomeRegisterBtn">
-          WORKER REGISTRATION
-        </button>
-      </div>
-
-      <p class="welcome-footer">
-        Together We Grow • Together We Earn
-      </p>
     </div>
-  </section>
 
-  <!-- LOGIN SECTION -->
-  <section id="loginSection" class="auth-section" hidden>
-    <div class="auth-card">
+    <!-- Global Notifications / Toast Container -->
+    <div id="notification-container" class="notification-container" aria-live="polite" aria-atomic="true"></div>
 
-      <button type="button" class="back-button" id="backToWelcomeLogin">
-        ← Back to Welcome
-      </button>
+    <!-- Global Confirmation Dialog -->
+    <dialog id="confirm-dialog" class="modal-dialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-message">
+      <div class="modal-card">
+        <h3 id="confirm-dialog-title" class="modal-title">Please Confirm</h3>
+        <p id="confirm-dialog-message" class="modal-message">Are you sure you want to proceed with this action?</p>
+        <div id="confirm-reason-group" class="form-group hidden">
+          <label for="confirm-reason-input">Reason (Required)</label>
+          <textarea id="confirm-reason-input" rows="2" placeholder="Enter reason..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="confirm-cancel-btn" class="btn btn-outline">Cancel</button>
+          <button type="button" id="confirm-ok-btn" class="btn btn-primary">Confirm</button>
+        </div>
+      </div>
+    </dialog>
 
-      <div class="app-logo">🎧</div>
-      <h1>TELE CALLING</h1>
-      <h2>CUSTOMER SERVICE</h2>
+    <!-- 1. Opening Screen -->
+    <section id="opening-screen" class="screen active" aria-label="Opening Screen">
+      <div class="opening-card splash-poster-card">
+        <div id="opening-logo" class="brand-logo splash-poster-frame" aria-hidden="true">
+          <img src="/splash-logo.jpg" alt="My Telecalling Service" />
+        </div>
+        <div class="opening-loader" aria-hidden="true"><span></span></div>
+      </div>
+    </section>
 
-      <h3 id="loginHeading">Login</h3>
-      <p id="loginDescription">अपने अकाउंट में Login करें</p>
+    <!-- 2. Welcome / Role Selection Screen -->
+    <section id="auth-choice-screen" class="screen hidden" aria-label="Role Selection Screen">
+      <header class="app-header">
+        <div class="header-brand">
+          <div class="brand-logo small" aria-hidden="true"><span>MTS</span></div>
+          <div>
+            <h2>My Telecalling Service</h2>
+            </div>
+        </div>
+      </header>
 
-      <form id="loginForm">
-        <input type="hidden" id="loginRole" value="">
+      <main class="main-container">
+        <div class="welcome-block">
+          <h3>Select Your Portal</h3>
+          <p>Choose the appropriate option below to access your account.</p>
+        </div>
 
-        <label>Email Address</label>
-        <input type="email" id="loginEmail"
-               placeholder="अपना Email लिखें" required>
+        <div class="options-grid">
+          <button type="button" id="show-owner-login-btn" class="option-card owner-option">
+            <div class="option-icon" aria-hidden="true">👑</div>
+            <div class="option-content">
+              <h4>Owner Login</h4>
+              <p>Owner Dashboard Access</p>
+            </div>
+            <span class="option-arrow" aria-hidden="true">→</span>
+          </button>
 
-        <label>Password</label>
-        <input type="password" id="loginPassword"
-               placeholder="अपना Password लिखें" required>
+          <button type="button" id="show-worker-login-btn" class="option-card worker-option">
+            <div class="option-icon" aria-hidden="true">🎧</div>
+            <div class="option-content">
+              <h4>Worker Login</h4>
+              <p>Sign in with your Email &amp; Password</p>
+            </div>
+            <span class="option-arrow" aria-hidden="true">→</span>
+          </button>
 
-        <button type="submit">Login</button>
-      </form>
+          <button type="button" id="show-worker-register-btn" class="option-card register-option">
+            <div class="option-icon" aria-hidden="true">📝</div>
+            <div class="option-content">
+              <h4>Worker Registration</h4>
+              <p>Create a new Worker account (Owner approval required)</p>
+            </div>
+            <span class="option-arrow" aria-hidden="true">→</span>
+          </button>
+        </div>
+      </main>
+    </section>
 
-      <button type="button" id="forgotPasswordBtn">
-        Forgot Password?
-      </button>
+    <!-- 3. Owner Login Screen -->
+    <section id="owner-login-screen" class="screen hidden" aria-label="Owner Login">
+      <header class="app-header compact">
+        <button type="button" id="owner-login-back-btn" class="btn-back" data-target="auth-choice-screen">← Back</button>
+        <h2>Owner Login</h2>
+      </header>
 
-      <p id="loginMessage"></p>
+      <main class="main-container">
+        <form id="owner-login-form" class="auth-form" autocomplete="on">
+          <div class="form-intro">
+            <h3>My Telecalling Service</h3>
+            </div>
+
+          <div class="form-group">
+            <label for="owner-email">Email Address</label>
+            <input type="email" id="owner-email" name="ownerEmail" placeholder="owner@example.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="owner-password">Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="owner-password" name="ownerPassword" placeholder="Enter your password" required />
+              <button type="button" id="owner-toggle-password-btn" class="toggle-password-btn" aria-label="Show or hide password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+
+          <div class="form-links">
+            <button type="button" id="owner-forgot-password-btn" class="link-btn">Forgot Password?</button>
+          </div>
+
+          <p id="owner-login-message" class="form-message" role="alert" aria-live="polite"></p>
+
+          <button type="submit" id="owner-login-submit-btn" class="btn btn-primary btn-full">Owner Login</button>
+        </form>
+      </main>
+    </section>
+
+    <!-- 4. Worker Login Screen (Email & Password) -->
+    <section id="worker-login-screen" class="screen hidden" aria-label="Worker Login">
+      <header class="app-header compact">
+        <button type="button" id="worker-login-back-btn" class="btn-back" data-target="auth-choice-screen">← Back</button>
+        <h2>Worker Login</h2>
+      </header>
+
+      <main class="main-container">
+        <form id="worker-login-form" class="auth-form" autocomplete="on">
+          <div class="form-intro">
+            <h3>Worker Portal</h3>
+            <p>My Telecalling Service — Sign in with Email &amp; Password</p>
+          </div>
+
+          <div class="form-group">
+            <label for="worker-login-email">Email Address</label>
+            <input type="email" id="worker-login-email" name="workerEmail" placeholder="worker@example.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="worker-login-password">Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="worker-login-password" name="workerPassword" placeholder="Enter your password" required />
+              <button type="button" id="worker-toggle-password-btn" class="toggle-password-btn" aria-label="Show or hide password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+
+          <div class="form-links">
+            <button type="button" id="worker-forgot-password-btn" class="link-btn">Forgot Password?</button>
+          </div>
+
+          <p id="worker-login-message" class="form-message" role="alert" aria-live="polite"></p>
+
+          <button type="submit" id="worker-login-submit-btn" class="btn btn-primary btn-full">Worker Login</button>
+
+          <div class="form-footer-switch">
+            <span>New Worker?</span>
+            <button type="button" id="switch-to-register-btn" class="link-btn">Worker Registration</button>
+          </div>
+        </form>
+      </main>
+    </section>
+
+    <!-- 5. Worker Registration Screen -->
+    <section id="worker-register-screen" class="screen hidden" aria-label="Worker Registration">
+      <header class="app-header compact">
+        <button type="button" id="worker-register-back-btn" class="btn-back" data-target="auth-choice-screen">← Back</button>
+        <h2>Worker Registration</h2>
+      </header>
+
+      <main class="main-container">
+        <form id="worker-register-form" class="auth-form" autocomplete="off">
+          <div class="form-intro">
+            <h3>New Worker Registration</h3>
+            <p>My Telecalling Service (Owner: Gangadhar)</p>
+          </div>
+
+          <div class="form-group profile-upload-group">
+            <label for="reg-photo">Profile Photo</label>
+            <div class="photo-preview-wrap">
+              <img id="reg-photo-preview" class="profile-photo-preview" src="" alt="Profile photo preview" />
+              <input type="file" id="reg-photo" name="profilePhoto" accept="image/*" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-full-name">Full Name</label>
+            <input type="text" id="reg-full-name" name="fullName" placeholder="Enter your full name" required />
+          </div>
+
+          <div class="form-group">
+            <label for="reg-phone">Mobile Number (10-digit Indian Number)</label>
+            <input type="tel" id="reg-phone" name="phone" placeholder="9876543210" pattern="[6-9][0-9]{9}" maxlength="10" required />
+          </div>
+
+          <div class="form-group">
+            <label for="reg-email">Email Address</label>
+            <input type="email" id="reg-email" name="email" placeholder="name@example.com" required />
+          </div>
+
+          <div class="form-group">
+            <label for="reg-dob">Date of Birth</label>
+            <input type="date" id="reg-dob" name="dob" required />
+          </div>
+
+          <div class="form-group">
+            <label for="reg-address">Full Address</label>
+            <textarea id="reg-address" name="address" rows="2" placeholder="House/Village, City, District, State, PIN Code" required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-password">Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="reg-password" name="password" placeholder="Minimum 6 characters" minlength="6" required />
+              <button type="button" id="reg-toggle-password-btn" class="toggle-password-btn" aria-label="Show or hide password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="reg-confirm-password">Confirm Password</label>
+            <div class="password-input-wrap">
+              <input type="password" id="reg-confirm-password" name="confirmPassword" placeholder="Re-enter your password" minlength="6" required />
+              <button type="button" id="reg-toggle-confirm-password-btn" class="toggle-password-btn" aria-label="Show or hide confirm password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+
+          <p id="worker-register-message" class="form-message" role="alert" aria-live="polite"></p>
+
+          <button type="submit" id="worker-register-submit-btn" class="btn btn-primary btn-full">Submit Registration</button>
+
+          <div class="form-footer-switch">
+            <span>Already have an account?</span>
+            <button type="button" id="switch-to-worker-login-btn" class="link-btn">Worker Login</button>
+          </div>
+        </form>
+
+        <!-- Registration Pending Approval Message -->
+        <div id="registration-pending-card" class="status-card hidden" role="status" aria-live="polite">
+          <div class="status-icon" aria-hidden="true">⏳</div>
+          <h3>Registration Waiting for Owner Approval</h3>
+          <p id="registration-pending-message">
+            Your registration request has been submitted successfully. Please wait until Owner <strong>Gangadhar</strong> reviews and approves your account. You will be able to access the Worker Dashboard after approval.
+          </p>
+          <button type="button" id="pending-back-to-login-btn" class="btn btn-primary btn-full">Go to Worker Login</button>
+        </div>
+      </main>
+    </section>
+
+    <!-- 6. Owner Dashboard -->
+    <section id="owner-dashboard-screen" class="screen hidden" aria-label="Owner Dashboard">
+
+    <div id="mts-owner-clean-shell">
+      <div class="mts-owner-head">
+        <div>
+          <div id="mts-owner-display-name" class="mts-owner-name">GANGADHAR</div>
+          <div class="mts-owner-sub">OWNER PANEL</div>
+        </div>
+        <button type="button" id="mts-owner-logout-btn" class="mts-logout-btn">LOGOUT</button>
+      </div>
+      <div class="mts-projects-card">
+        <div><strong>AVAILABLE PROJECTS</strong></div>
+        <div id="mts-projects-summary" style="margin-top:6px;">वीडियो एडिटिंग कैसे सीखें (PDF Guide) • ₹199</div>
+      </div>
+      <div class="mts-services-grid">
+        <button type="button" data-mts-section="workers" class="mts-svc-btn mts-svc-blue">Manage Worker</button>
+        <button type="button" data-mts-section="projects" class="mts-svc-btn mts-svc-green">Manage Project</button>
+        <button type="button" data-mts-section="offers" class="mts-svc-btn mts-svc-purple">Company Offers</button>
+        <button type="button" data-mts-section="reports" class="mts-svc-btn mts-svc-rust">View Reports</button>
+        <button type="button" data-mts-section="videos" class="mts-svc-btn mts-svc-blue">Motivational Videos</button>
+        <button type="button" data-mts-section="shopping" class="mts-svc-btn mts-svc-amber">Shopping</button>
+      </div>
+      <button type="button" data-mts-section="support" class="mts-support-btn">SUPPORT &amp; HELP</button>
+      <div id="mts-owner-active-panel" style="display:none;"></div>
     </div>
-  </section>
+    
+      <header class="app-header dashboard-header">
+        <div class="header-brand">
+          <div class="brand-logo small" aria-hidden="true"><span>MTS</span></div>
+          <div>
+            <h2>My Telecalling Service</h2>
+            </div>
+        </div>
+        <div class="header-actions">
+          <div class="header-owner-mini">
+            <img id="owner-header-photo" class="mini-avatar" src="" alt="Gangadhar profile photo" />
+          </div>
+          <button type="button" id="owner-notification-bell-btn" class="icon-btn" aria-label="Owner Notifications" data-owner-section="owner-notifications-section">
+            <span aria-hidden="true">🔔</span>
+            <span id="owner-unread-count" class="badge-count hidden">0</span>
+          </button>
+          <button type="button" id="owner-menu-toggle-btn" class="btn btn-outline btn-sm" aria-label="Toggle Menu" aria-expanded="false" aria-controls="owner-nav-menu">Menu</button>
+        </div>
+      </header>
 
-  <!-- WORKER REGISTRATION -->
-  <section id="registrationSection" class="auth-section" hidden>
-    <div class="auth-card">
+      <div class="dashboard-layout">
+        <!-- Owner Navigation Menu -->
+        <nav id="owner-nav-menu" class="side-nav" aria-label="Owner Navigation">
+          <button type="button" id="owner-nav-overview-btn" class="nav-item active" data-owner-section="owner-overview-section">Dashboard</button>
+          <button type="button" id="owner-nav-profile-btn" class="nav-item" data-owner-section="owner-profile-section">Profile</button>
+          <button type="button" id="owner-nav-requests-btn" class="nav-item" data-owner-section="owner-requests-section">Requests</button>
+          <button type="button" id="owner-nav-workers-btn" class="nav-item" data-owner-section="owner-workers-section">Workers</button>
+          <button type="button" id="owner-nav-projects-btn" class="nav-item" data-owner-section="owner-projects-section">Projects</button>
+          <button type="button" id="owner-nav-reports-btn" class="nav-item" data-owner-section="owner-reports-section">Work Reports</button>
+          <button type="button" id="owner-nav-payments-btn" class="nav-item" data-owner-section="owner-payments-section">Payments</button>
+          <button type="button" id="owner-nav-payment-history-btn" class="nav-item" data-owner-section="owner-payment-history-section">Payment History</button>
+          <button type="button" id="owner-nav-withdrawals-btn" class="nav-item" data-owner-section="owner-withdrawals-section">Withdrawals</button>
+          <button type="button" id="owner-nav-training-btn" class="nav-item" data-owner-section="owner-training-section">Training Management</button>
+          <button type="button" id="owner-nav-videos-btn" class="nav-item" data-owner-section="owner-videos-section">Motivational Videos Management</button>
+          <button type="button" id="owner-nav-support-btn" class="nav-item" data-owner-section="owner-support-section">Support</button>
+          <button type="button" id="owner-nav-notifications-btn" class="nav-item" data-owner-section="owner-notifications-section">Notifications</button>
+          <button type="button" id="owner-nav-settings-btn" class="nav-item" data-owner-section="owner-settings-section">Settings</button>
+          <button type="button" id="owner-logout-btn" class="nav-item nav-logout">Logout</button>
+        </nav>
 
-      <button type="button" class="back-button"
-              id="backToWelcomeRegister">
-        ← Back to Welcome
-      </button>
+        <main class="dashboard-main">
+          <div id="owner-dashboard-alert" class="inline-alert hidden" role="alert"></div>
 
-      <div class="app-logo">🎧</div>
-      <h1>WORKER REGISTRATION</h1>
-      <p>नया Worker Account बनाने के लिए आवेदन करें</p>
+          <!-- Owner Overview (Compact: 4 Summary Cards + 9 Main Management Cards) -->
+          <section id="owner-overview-section" class="dashboard-section active" aria-label="Owner Dashboard Overview">
+            <div class="section-header compact-header">
+              <h3>Owner Dashboard</h3>
+              <button type="button" id="owner-refresh-stats-btn" class="btn btn-outline btn-sm">Refresh</button>
+            </div>
 
-      <form id="registrationForm">
-        <label>Full Name</label>
-        <input type="text" id="regName"
-               placeholder="पूरा नाम" required>
+            <!-- 4 Summary Cards -->
+            <div class="stats-grid compact-grid">
+              <div id="owner-stat-workers-card" class="stat-card">
+                <span class="stat-label">Total Workers</span>
+                <strong id="owner-total-workers-value" class="stat-value">0</strong>
+              </div>
+              <div id="owner-stat-projects-card" class="stat-card">
+                <span class="stat-label">Total Projects</span>
+                <strong id="owner-total-projects-value" class="stat-value">0</strong>
+              </div>
+              <div id="owner-stat-earnings-card" class="stat-card">
+                <span class="stat-label">Total Earnings</span>
+                <strong id="owner-total-earnings-value" class="stat-value">₹0</strong>
+              </div>
+              <div id="owner-stat-paid-card" class="stat-card">
+                <span class="stat-label">Paid Amount</span>
+                <strong id="owner-paid-amount-value" class="stat-value">₹0</strong>
+              </div>
+            </div>
 
-        <label>Email Address</label>
-        <input type="email" id="regEmail"
-               placeholder="Email Address" required>
+            <!-- 9 Main Management Cards -->
+            <div class="management-grid">
+              <button type="button" id="owner-card-profile-btn" class="mgmt-card" data-owner-section="owner-profile-section">
+                <span class="mgmt-icon" aria-hidden="true">👤</span>
+                <span class="mgmt-label">Profile</span>
+              </button>
+              <button type="button" id="owner-card-requests-btn" class="mgmt-card" data-owner-section="owner-requests-section">
+                <span class="mgmt-icon" aria-hidden="true">📥</span>
+                <span class="mgmt-label">Requests</span>
+              </button>
+              <button type="button" id="owner-card-workers-btn" class="mgmt-card" data-owner-section="owner-workers-section">
+                <span class="mgmt-icon" aria-hidden="true">👥</span>
+                <span class="mgmt-label">Workers</span>
+              </button>
+              <button type="button" id="owner-card-projects-btn" class="mgmt-card" data-owner-section="owner-projects-section">
+                <span class="mgmt-icon" aria-hidden="true">📁</span>
+                <span class="mgmt-label">Projects</span>
+              </button>
+              <button type="button" id="owner-card-reports-btn" class="mgmt-card" data-owner-section="owner-reports-section">
+                <span class="mgmt-icon" aria-hidden="true">📊</span>
+                <span class="mgmt-label">Work Reports</span>
+              </button>
+              <button type="button" id="owner-card-payments-btn" class="mgmt-card" data-owner-section="owner-payments-section">
+                <span class="mgmt-icon" aria-hidden="true">💳</span>
+                <span class="mgmt-label">Payments</span>
+              </button>
+              <button type="button" id="owner-card-payment-history-btn" class="mgmt-card" data-owner-section="owner-payment-history-section">
+                <span class="mgmt-icon" aria-hidden="true">🧾</span>
+                <span class="mgmt-label">Payment History</span>
+              </button>
+              <button type="button" id="owner-card-withdrawals-btn" class="mgmt-card" data-owner-section="owner-withdrawals-section">
+                <span class="mgmt-icon" aria-hidden="true">🏦</span>
+                <span class="mgmt-label">Withdrawals</span>
+              </button>
+              <button type="button" id="owner-card-settings-btn" class="mgmt-card" data-owner-section="owner-settings-section">
+                <span class="mgmt-icon" aria-hidden="true">⚙️</span>
+                <span class="mgmt-label">Settings</span>
+              </button>
+            </div>
+          </section>
 
-        <label>Mobile Number</label>
-        <input type="tel" id="regMobile"
-               placeholder="Mobile Number" required>
+          <!-- Owner Profile Section -->
+          <section id="owner-profile-section" class="dashboard-section hidden" aria-label="Owner Profile">
+            <div class="section-header">
+              <h3>Owner Profile</h3>
+            </div>
+            <div class="profile-card">
+              <div class="profile-avatar-block">
+                <img id="owner-profile-photo" class="profile-photo" src="" alt="Owner profile photo" />
+                <label for="owner-photo-input" class="btn btn-outline btn-sm">Change Photo</label>
+                <input type="file" id="owner-photo-input" name="ownerPhoto" accept="image/*" class="visually-hidden" />
+              </div>
+              <form id="owner-profile-form" class="dashboard-form">
+                <div class="form-group">
+                  <label for="owner-profile-name">Owner Name</label>
+                  <input type="text" id="owner-profile-name" name="ownerName" value="Gangadhar" required />
+                </div>
+                <div class="form-group">
+                  <label for="owner-profile-email">Email Address</label>
+                  <input type="email" id="owner-profile-email" name="ownerEmail" readonly />
+                </div>
+                <div class="form-group">
+                  <label for="owner-profile-phone">Mobile Number</label>
+                  <input type="tel" id="owner-profile-phone" name="ownerPhone" placeholder="10-digit mobile number" maxlength="10" />
+                </div>
+                <div class="form-group">
+                  <label for="owner-profile-address">Address</label>
+                  <textarea id="owner-profile-address" name="ownerAddress" rows="2" placeholder="Business or office address"></textarea>
+                </div>
+                <p id="owner-profile-message" class="form-message" role="status"></p>
+                <button type="submit" id="owner-save-profile-btn" class="btn btn-primary">Save Profile</button>
+              </form>
+            </div>
+          </section>
 
-        <label>Password</label>
-        <input type="password" id="regPassword"
-               placeholder="Password" required minlength="6">
+          <!-- Owner Worker Registration Requests Section -->
+          <section id="owner-requests-section" class="dashboard-section hidden" aria-label="Worker Registration Requests">
+            <div class="section-header">
+              <h3>Worker Requests</h3>
+              <div class="section-controls">
+                <select id="owner-request-status-filter" aria-label="Filter requests by status">
+                  <option value="pending">Pending</option>
+                  <option value="approved">Approved</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="all">All Requests</option>
+                </select>
+                <button type="button" id="owner-refresh-requests-btn" class="btn btn-outline btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-requests-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Photo</th>
+                    <th>Applicant Name</th>
+                    <th>Mobile</th>
+                    <th>Email</th>
+                    <th>Worker ID</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-requests-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-requests-empty" class="empty-state">No registration requests found.</p>
 
-        <button type="submit">Submit Registration</button>
-      </form>
+            <!-- Applicant Details Drawer/Panel -->
+            <div id="owner-request-detail-card" class="detail-card hidden" aria-label="Applicant Details">
+              <div class="detail-header">
+                <h4>Applicant Details</h4>
+                <button type="button" id="owner-close-request-detail-btn" class="btn btn-outline btn-sm">Close</button>
+              </div>
+              <div id="owner-request-detail-body" class="detail-body"></div>
+              <div class="form-group">
+                <label for="owner-assign-worker-id-input">Assign Unique Worker ID (on Approve)</label>
+                <input type="text" id="owner-assign-worker-id-input" placeholder="e.g. MTS-1001" />
+              </div>
+              <div class="form-group">
+                <label for="owner-request-reject-reason">Rejection Reason (if Rejecting)</label>
+                <textarea id="owner-request-reject-reason" rows="2" placeholder="Enter reason for rejection"></textarea>
+              </div>
+              <div class="action-row">
+                <button type="button" id="owner-approve-request-btn" class="btn btn-primary">Approve Request</button>
+                <button type="button" id="owner-reject-request-btn" class="btn btn-danger">Reject Request</button>
+              </div>
+            </div>
+          </section>
 
-      <p id="registrationMessage"></p>
-    </div>
-  </section>
+          <!-- Owner Manage Workers Section -->
+          <section id="owner-workers-section" class="dashboard-section hidden" aria-label="Manage Workers">
+            <div class="section-header">
+              <h3>Manage Workers</h3>
+              <div class="section-controls">
+                <input type="search" id="owner-worker-search-input" placeholder="Search by name, email or Worker ID" aria-label="Search workers" />
+                <select id="owner-worker-status-filter" aria-label="Filter workers by status">
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-workers-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Worker ID</th>
+                    <th>Name</th>
+                    <th>Mobile</th>
+                    <th>Email</th>
+                    <th>Approval</th>
+                    <th>Account</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-workers-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-workers-empty" class="empty-state">No workers found.</p>
 
-  <!-- MAIN OWNER / WORKER APP -->
-  <section id="appSection" hidden>
+            <!-- Individual Worker Detail & Private Bank/UPI View -->
+            <div id="owner-worker-detail-card" class="detail-card hidden" aria-label="Worker Detail View">
+              <div class="detail-header">
+                <h4>Worker Profile, Bank/UPI &amp; History</h4>
+                <button type="button" id="owner-close-worker-detail-btn" class="btn btn-outline btn-sm">Close</button>
+              </div>
+              <div id="owner-worker-detail-body" class="detail-body"></div>
+              <div id="owner-worker-bank-private" class="private-box">
+                <h5>Private Bank &amp; UPI Details</h5>
+                <p id="owner-worker-bank-content">No bank or UPI details added.</p>
+              </div>
+              <div class="sub-panel">
+                <h5>Worker Work History</h5>
+                <div id="owner-worker-history-work" class="mini-list"></div>
+              </div>
+              <div class="sub-panel">
+                <h5>Worker Earnings &amp; Payment History</h5>
+                <div id="owner-worker-history-payments" class="mini-list"></div>
+              </div>
+              <div class="action-row">
+                <button type="button" id="owner-toggle-worker-status-btn" class="btn btn-outline">Activate / Deactivate</button>
+              </div>
+            </div>
+          </section>
 
-    <header class="main-header">
-      <div>
-        <h2>TELE CALLING</h2>
-        <h3>CUSTOMER SERVICE</h3>
+          <!-- Owner Project Management Section -->
+          <section id="owner-projects-section" class="dashboard-section hidden" aria-label="Manage Projects">
+            <div class="section-header">
+              <h3>Manage Projects</h3>
+            </div>
+            <form id="owner-project-form" class="dashboard-form card-form">
+              <h4 id="owner-project-form-title">Add / Edit Project</h4>
+              <input type="hidden" id="owner-project-edit-id" name="projectId" />
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="project-title-input">Project Name</label>
+                  <input type="text" id="project-title-input" name="projectTitle" placeholder="Enter work project name" required />
+                </div>
+                <div class="form-group">
+                  <label for="project-rate-input">Commission Rate (₹ per unit/call)</label>
+                  <input type="number" id="project-rate-input" name="projectRate" min="0" step="0.01" placeholder="e.g. 50" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="project-description-input">Description &amp; Guidelines</label>
+                <textarea id="project-description-input" name="projectDescription" rows="2" placeholder="Describe project tasks and guidelines" required></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="project-status-select">Project Status</label>
+                  <select id="project-status-select" name="projectStatus">
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="project-assign-workers-select">Assign Workers (Multiple)</label>
+                  <select id="owner-project-assign-workers-select" name="assignedWorkers" multiple size="3"></select>
+                </div>
+              </div>
+              <p id="owner-project-message" class="form-message" role="status"></p>
+              <div class="action-row">
+                <button type="submit" id="owner-save-project-btn" class="btn btn-primary">Save Project</button>
+                <button type="button" id="owner-cancel-project-edit-btn" class="btn btn-outline hidden">Cancel Edit</button>
+              </div>
+            </form>
+
+            <div class="table-wrap">
+              <table id="owner-projects-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Project Name</th>
+                    <th>Rate (₹)</th>
+                    <th>Assigned Workers</th>
+                    <th>Submitted / Earned</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-projects-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-projects-empty" class="empty-state">No projects added yet.</p>
+          </section>
+
+          <!-- Owner Work Reports & Submissions Section -->
+          <section id="owner-reports-section" class="dashboard-section hidden" aria-label="Work Reports">
+            <div class="section-header">
+              <h3>Work Reports</h3>
+            </div>
+            <div class="filter-bar">
+              <input type="text" id="owner-report-worker-filter" placeholder="Filter by Worker ID / Name" aria-label="Filter reports by worker" />
+              <select id="owner-report-project-filter" aria-label="Filter reports by project">
+                <option value="all">All Projects</option>
+              </select>
+              <input type="date" id="owner-report-date-filter" aria-label="Filter reports by date" />
+              <select id="owner-report-status-filter" aria-label="Filter reports by status">
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-reports-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Work Date</th>
+                    <th>Worker</th>
+                    <th>Project</th>
+                    <th>Qty</th>
+                    <th>Rate (₹)</th>
+                    <th>Amount (₹)</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-reports-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-reports-empty" class="empty-state">No work reports available.</p>
+
+            <!-- Report Detail Review Card -->
+            <div id="owner-report-detail-card" class="detail-card hidden" aria-label="Work Report Details">
+              <div class="detail-header">
+                <h4>Work Report Details</h4>
+                <button type="button" id="owner-close-report-detail-btn" class="btn btn-outline btn-sm">Close</button>
+              </div>
+              <div id="owner-report-detail-body" class="detail-body"></div>
+              <div class="form-group">
+                <label for="owner-report-reject-reason">Rejection Reason (if Rejecting)</label>
+                <textarea id="owner-report-reject-reason" rows="2" placeholder="Enter reason for rejection"></textarea>
+              </div>
+              <div class="action-row">
+                <button type="button" id="owner-approve-report-btn" class="btn btn-primary">Approve Report</button>
+                <button type="button" id="owner-reject-report-btn" class="btn btn-danger">Reject Report</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Owner Payments Section -->
+          <section id="owner-payments-section" class="dashboard-section hidden" aria-label="Payments">
+            <div class="section-header">
+              <h3>Payments</h3>
+            </div>
+            <div class="stats-grid compact-grid">
+              <div class="stat-card">
+                <span class="stat-label">Total Approved Earnings</span>
+                <strong id="owner-pay-approved-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Total Paid Amount</span>
+                <strong id="owner-pay-paid-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Total Available Balance</span>
+                <strong id="owner-pay-balance-value" class="stat-value">₹0</strong>
+              </div>
+            </div>
+            <form id="owner-payment-form" class="dashboard-form card-form">
+              <h4>Record Direct Worker Payment</h4>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="payment-worker-select">Select Worker</label>
+                  <select id="payment-worker-select" name="workerId" required>
+                    <option value="">-- Select Worker --</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="payment-amount">Amount (₹)</label>
+                  <input type="number" id="payment-amount" name="amount" min="1" step="0.01" placeholder="Enter amount" required />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="payment-method">Payment Method</label>
+                  <select id="payment-method" name="paymentMethod">
+                    <option value="phonepe">PhonePe (UPI)</option>
+                    <option value="gpay">Google Pay (UPI)</option>
+                    <option value="paytm">Paytm (UPI)</option>
+                    <option value="other_upi">Other UPI App</option>
+                    <option value="bank">Bank Transfer</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="payment-date-input">Payment Date</label>
+                  <input type="date" id="payment-date-input" name="paymentDate" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="payment-ref">Transaction Reference / UTR</label>
+                <input type="text" id="payment-ref" name="transactionRef" placeholder="Enter UTR or transaction ID" required />
+              </div>
+              <p id="owner-payment-message" class="form-message" role="status"></p>
+              <button type="submit" id="owner-record-payment-btn" class="btn btn-primary">Record Payment</button>
+            </form>
+          </section>
+
+          <!-- Owner Payment History Section -->
+          <section id="owner-payment-history-section" class="dashboard-section hidden" aria-label="Payment History">
+            <div class="section-header">
+              <h3>Payment History</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-payment-history-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Payment Date</th>
+                    <th>Worker</th>
+                    <th>Amount (₹)</th>
+                    <th>Method</th>
+                    <th>UTR / Ref</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-payment-history-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-payment-history-empty" class="empty-state">No payment history records yet.</p>
+          </section>
+
+          <!-- Owner Withdrawals Section -->
+          <section id="owner-withdrawals-section" class="dashboard-section hidden" aria-label="Withdrawals Management">
+            <div class="section-header">
+              <h3>Withdrawals</h3>
+              <select id="owner-withdrawal-status-filter" aria-label="Filter withdrawals">
+                <option value="all">All Status</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+                <option value="paid">Paid</option>
+              </select>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-withdrawals-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Worker</th>
+                    <th>Amount (₹)</th>
+                    <th>Method &amp; Details</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-withdrawals-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-withdrawals-empty" class="empty-state">No withdrawal requests found.</p>
+
+            <!-- Withdrawal Processing Card -->
+            <div id="owner-withdrawal-process-card" class="detail-card hidden" aria-label="Process Withdrawal">
+              <div class="detail-header">
+                <h4>Process Withdrawal Request</h4>
+                <button type="button" id="owner-close-withdrawal-card-btn" class="btn btn-outline btn-sm">Close</button>
+              </div>
+              <div id="owner-withdrawal-detail-body" class="detail-body"></div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="owner-withdrawal-utr-input">Transaction Reference / UTR (when Paid)</label>
+                  <input type="text" id="owner-withdrawal-utr-input" placeholder="Enter UTR / Ref No." />
+                </div>
+                <div class="form-group">
+                  <label for="owner-withdrawal-pay-date-input">Payment Date</label>
+                  <input type="date" id="owner-withdrawal-pay-date-input" />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="owner-withdrawal-reject-reason">Rejection Reason (if Rejecting)</label>
+                <textarea id="owner-withdrawal-reject-reason" rows="2" placeholder="Enter reason for rejection"></textarea>
+              </div>
+              <div class="action-row">
+                <button type="button" id="owner-approve-withdrawal-btn" class="btn btn-primary">Approve</button>
+                <button type="button" id="owner-mark-withdrawal-paid-btn" class="btn btn-success">Mark as Paid</button>
+                <button type="button" id="owner-reject-withdrawal-btn" class="btn btn-danger">Reject</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Owner Training Management Section -->
+          <section id="owner-training-section" class="dashboard-section hidden" aria-label="Training Management">
+            <div class="section-header">
+              <h3>Training Management</h3>
+            </div>
+            <form id="owner-training-form" class="dashboard-form card-form">
+              <h4 id="owner-training-form-title">Add / Edit Training</h4>
+              <input type="hidden" id="owner-training-edit-id" />
+              <div class="form-group">
+                <label for="training-title-input">Training Title</label>
+                <input type="text" id="training-title-input" placeholder="Enter training title" required />
+              </div>
+              <div class="form-group">
+                <label for="training-desc-input">Description</label>
+                <textarea id="training-desc-input" rows="2" placeholder="Enter training details" required></textarea>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="training-link-input">Video / Training Link</label>
+                  <input type="url" id="training-link-input" placeholder="https://..." />
+                </div>
+                <div class="form-group">
+                  <label for="training-status-select">Status</label>
+                  <select id="training-status-select">
+                    <option value="published">Published</option>
+                    <option value="unpublished">Unpublished</option>
+                  </select>
+                </div>
+              </div>
+              <p id="owner-training-message" class="form-message" role="status"></p>
+              <button type="submit" id="owner-save-training-btn" class="btn btn-primary">Save Training</button>
+            </form>
+            <div id="owner-training-list" class="cards-list"></div>
+            <p id="owner-training-empty" class="empty-state">No training content added yet.</p>
+          </section>
+
+          <!-- Owner Motivational Videos Management Section -->
+          <section id="owner-videos-section" class="dashboard-section hidden" aria-label="Motivational Videos Management">
+            <div class="section-header">
+              <h3>Motivational Videos Management</h3>
+            </div>
+            <form id="owner-video-form" class="dashboard-form card-form">
+              <h4 id="owner-video-form-title">Add / Edit Motivational Video</h4>
+              <input type="hidden" id="owner-video-edit-id" />
+              <div class="form-group">
+                <label for="video-title-input">Video Title</label>
+                <input type="text" id="video-title-input" placeholder="Enter video title" required />
+              </div>
+              <div class="form-group">
+                <label for="video-url-input">Video URL</label>
+                <input type="url" id="video-url-input" placeholder="https://..." required />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="video-caption-input">Description / Short Caption</label>
+                  <input type="text" id="video-caption-input" placeholder="Short caption for workers" />
+                </div>
+                <div class="form-group">
+                  <label for="video-status-select">Status</label>
+                  <select id="video-status-select">
+                    <option value="published">Published</option>
+                    <option value="unpublished">Unpublished</option>
+                  </select>
+                </div>
+              </div>
+              <p id="owner-video-message" class="form-message" role="status"></p>
+              <button type="submit" id="owner-save-video-btn" class="btn btn-primary">Save Video</button>
+            </form>
+            <div id="owner-videos-list" class="cards-list"></div>
+            <p id="owner-videos-empty" class="empty-state">No motivational videos added yet.</p>
+          </section>
+
+          <!-- Owner Support Section -->
+          <section id="owner-support-section" class="dashboard-section hidden" aria-label="Owner Support">
+            <div class="section-header">
+              <h3>Support Requests</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="owner-support-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Worker</th>
+                    <th>Subject</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="owner-support-tbody"></tbody>
+              </table>
+            </div>
+            <p id="owner-support-empty" class="empty-state">No support requests received yet.</p>
+
+            <div id="owner-support-reply-card" class="detail-card hidden">
+              <div class="detail-header">
+                <h4>Reply to Support Request</h4>
+                <button type="button" id="owner-close-support-reply-btn" class="btn btn-outline btn-sm">Close</button>
+              </div>
+              <div id="owner-support-detail-body" class="detail-body"></div>
+              <div class="form-group">
+                <label for="owner-support-reply-input">Reply Message</label>
+                <textarea id="owner-support-reply-input" rows="3" placeholder="Type your response..."></textarea>
+              </div>
+              <div class="form-group">
+                <label for="owner-support-status-select">Update Status</label>
+                <select id="owner-support-status-select">
+                  <option value="open">Open</option>
+                  <option value="in_progress">In Progress</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+              </div>
+              <button type="button" id="owner-send-support-reply-btn" class="btn btn-primary">Send Reply</button>
+            </div>
+          </section>
+
+          <!-- Owner Notifications Section -->
+          <section id="owner-notifications-section" class="dashboard-section hidden" aria-label="Owner Notifications">
+            <div class="section-header">
+              <h3>Notifications</h3>
+              <button type="button" id="owner-mark-all-read-btn" class="btn btn-outline btn-sm">Mark All as Read</button>
+            </div>
+            <div id="owner-notifications-list" class="cards-list"></div>
+            <p id="owner-notifications-empty" class="empty-state">No notifications yet.</p>
+          </section>
+
+          <!-- Owner Settings Section -->
+          <section id="owner-settings-section" class="dashboard-section hidden" aria-label="Owner Settings">
+            <div class="section-header">
+              <h3>Application Settings</h3>
+            </div>
+            <form id="owner-settings-form" class="dashboard-form card-form">
+              <div class="form-group">
+                <label for="owner-setting-app-name">App Name</label>
+                <input type="text" id="owner-setting-app-name" name="appName" value="My Telecalling Service" readonly />
+              </div>
+              <div class="form-group">
+                <label for="owner-setting-support-phone">Need Help / Support Contact Number</label>
+                <input type="tel" id="owner-setting-support-phone" name="supportPhone" placeholder="Enter 10-digit support number" maxlength="10" />
+              </div>
+              <div class="form-group">
+                <label for="owner-setting-min-withdrawal">Minimum Withdrawal Amount (₹)</label>
+                <input type="number" id="owner-setting-min-withdrawal" name="minWithdrawal" min="100" value="100" required />
+              </div>
+              <p id="owner-settings-message" class="form-message" role="status"></p>
+              <button type="submit" id="owner-save-settings-btn" class="btn btn-primary">Save Settings</button>
+            </form>
+          </section>
+        </main>
       </div>
-      <button type="button" id="menuToggle">☰</button>
-    </header>
+    </section>
 
-    <aside id="sidebar">
-      <div class="profile-info">
-        <div class="profile-avatar">G</div>
-        <h3 id="profileName">Gangadhar</h3>
-        <p id="profileRole">Owner</p>
+    <!-- 7. Worker Dashboard -->
+    <section id="worker-dashboard-screen" class="screen hidden" aria-label="Worker Dashboard">
+      <header class="app-header dashboard-header">
+        <div class="header-brand">
+          <div class="brand-logo small" aria-hidden="true"><span>MTS</span></div>
+          <div>
+            <h2>My Telecalling Service</h2>
+            <p id="worker-header-welcome" class="owner-line">Welcome, Worker</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <img id="worker-header-photo" class="mini-avatar" src="" alt="Worker profile photo" />
+          <button type="button" id="worker-notification-bell-btn" class="icon-btn" aria-label="Worker Notifications" data-worker-section="worker-notifications-section">
+            <span aria-hidden="true">🔔</span>
+            <span id="worker-unread-count" class="badge-count hidden">0</span>
+          </button>
+          <button type="button" id="worker-menu-toggle-btn" class="btn btn-outline btn-sm" aria-label="Toggle Menu" aria-expanded="false" aria-controls="worker-nav-menu">Menu</button>
+        </div>
+      </header>
+
+      <div class="dashboard-layout">
+        <!-- Worker Navigation Menu -->
+        <nav id="worker-nav-menu" class="side-nav" aria-label="Worker Navigation">
+          <button type="button" id="worker-nav-dashboard-btn" class="nav-item active" data-worker-section="worker-overview-section">Dashboard</button>
+          <button type="button" id="worker-nav-profile-btn" class="nav-item" data-worker-section="worker-profile-section">My Profile</button>
+          <button type="button" id="worker-nav-projects-btn" class="nav-item" data-worker-section="worker-projects-section">Projects</button>
+          <button type="button" id="worker-nav-submit-work-btn" class="nav-item" data-worker-section="worker-submit-work-section">Submit Work</button>
+          <button type="button" id="worker-nav-earnings-btn" class="nav-item" data-worker-section="worker-earnings-section">Earnings</button>
+          <button type="button" id="worker-nav-payment-history-btn" class="nav-item" data-worker-section="worker-payment-history-section">Payment History</button>
+          <button type="button" id="worker-nav-withdrawals-btn" class="nav-item" data-worker-section="worker-withdrawals-section">Withdrawals</button>
+          <button type="button" id="worker-nav-training-btn" class="nav-item" data-worker-section="worker-training-section">Training</button>
+          <button type="button" id="worker-nav-support-btn" class="nav-item" data-worker-section="worker-support-section">Support</button>
+          <button type="button" id="worker-nav-settings-btn" class="nav-item" data-worker-section="worker-settings-section">Settings</button>
+          <button type="button" id="worker-logout-btn" class="nav-item nav-logout">Logout</button>
+        </nav>
+
+        <main class="dashboard-main">
+          <div id="worker-dashboard-alert" class="inline-alert hidden" role="alert"></div>
+
+          <!-- Worker Dashboard Initial Screen (Compact + Motivational Videos + Need Help) -->
+          <section id="worker-overview-section" class="dashboard-section active" aria-label="Worker Dashboard Overview">
+            <div class="section-header compact-header">
+              <h3 id="worker-welcome-heading">Welcome</h3>
+              <button type="button" id="worker-refresh-dashboard-btn" class="btn btn-outline btn-sm">Refresh</button>
+            </div>
+
+            <div class="stats-grid compact-grid">
+              <div class="stat-card">
+                <span class="stat-label">Total Earnings</span>
+                <strong id="worker-total-earnings-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Pending Earnings</span>
+                <strong id="worker-pending-earnings-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Available Balance</span>
+                <strong id="worker-available-balance-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Completed Work</span>
+                <strong id="worker-completed-work-value" class="stat-value">0</strong>
+              </div>
+            </div>
+
+            <!-- Motivational Videos on Initial Worker Dashboard Screen -->
+            <div class="dashboard-sub-section">
+              <div class="sub-header">
+                <h4>Motivational Videos</h4>
+              </div>
+              <div id="worker-dashboard-videos-list" class="cards-list compact-cards"></div>
+              <p id="worker-dashboard-videos-empty" class="empty-state">No motivational videos published yet.</p>
+            </div>
+
+            <!-- Need Help Contact Banner (Populated from Owner Settings) -->
+            <div class="help-banner" id="worker-need-help-banner">
+              <span class="help-label">Need Help? Contact Support:</span>
+              <a id="worker-help-phone-link" href="tel:" class="help-phone">Not configured</a>
+            </div>
+          </section>
+
+          <!-- Worker Profile Section (Includes Separate Bank Details Section) -->
+          <section id="worker-profile-section" class="dashboard-section hidden" aria-label="My Profile">
+            <div class="section-header">
+              <h3>My Profile</h3>
+            </div>
+            <div class="profile-card">
+              <div class="profile-avatar-block">
+                <img id="worker-profile-photo" class="profile-photo" src="" alt="Worker profile photo" />
+                <label for="worker-photo-input" class="btn btn-outline btn-sm">Change Photo</label>
+                <input type="file" id="worker-photo-input" name="workerPhoto" accept="image/*" class="visually-hidden" />
+              </div>
+              <form id="worker-profile-form" class="dashboard-form">
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="worker-profile-id">Worker ID</label>
+                    <input type="text" id="worker-profile-id" name="workerId" readonly />
+                  </div>
+                  <div class="form-group">
+                    <label for="worker-profile-status">Account / Approval Status</label>
+                    <input type="text" id="worker-profile-status" name="accountStatus" readonly />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="worker-profile-name">Full Name</label>
+                  <input type="text" id="worker-profile-name" name="fullName" required />
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="worker-profile-phone">Mobile Number</label>
+                    <input type="tel" id="worker-profile-phone" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="worker-profile-dob">Date of Birth</label>
+                    <input type="date" id="worker-profile-dob" name="dob" />
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="worker-profile-email">Email Address</label>
+                  <input type="email" id="worker-profile-email" name="email" readonly />
+                </div>
+                <div class="form-group">
+                  <label for="worker-profile-address">Address</label>
+                  <textarea id="worker-profile-address" name="address" rows="2"></textarea>
+                </div>
+                <p id="worker-profile-message" class="form-message" role="status"></p>
+                <button type="submit" id="worker-save-profile-btn" class="btn btn-primary">Save Profile</button>
+              </form>
+            </div>
+
+            <!-- Separate Private Bank Details Section -->
+            <div class="card-form">
+              <h4>Bank Details (Private)</h4>
+              <form id="worker-bank-form" class="dashboard-form">
+                <div class="form-group">
+                  <label for="worker-bank-holder">Account Holder Name</label>
+                  <input type="text" id="worker-bank-holder" name="accountHolder" placeholder="Name as per bank account" required />
+                </div>
+                <div class="form-group">
+                  <label for="worker-bank-ifsc">IFSC Code</label>
+                  <input type="text" id="worker-bank-ifsc" name="ifscCode" placeholder="e.g. SBIN0001234" pattern="^[A-Za-z]{4}0[A-Za-z0-9]{6}$" maxlength="11" required />
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="worker-bank-account">Account Number</label>
+                    <input type="text" id="worker-bank-account" name="accountNumber" placeholder="Enter account number" required />
+                  </div>
+                  <div class="form-group">
+                    <label for="worker-bank-confirm-account">Confirm Account Number</label>
+                    <input type="text" id="worker-bank-confirm-account" name="confirmAccountNumber" placeholder="Re-enter account number" required />
+                  </div>
+                </div>
+                <p id="worker-bank-message" class="form-message" role="status"></p>
+                <button type="submit" id="worker-save-bank-btn" class="btn btn-primary">Save Bank Details</button>
+              </form>
+            </div>
+          </section>
+
+          <!-- Worker Assigned Projects Section -->
+          <section id="worker-projects-section" class="dashboard-section hidden" aria-label="My Projects">
+            <div class="section-header">
+              <h3>Assigned Projects</h3>
+            </div>
+            <div id="worker-projects-list" class="cards-list"></div>
+            <p id="worker-projects-empty" class="empty-state">No projects have been assigned to you yet.</p>
+          </section>
+
+          <!-- Worker Submit Work Section -->
+          <section id="worker-submit-work-section" class="dashboard-section hidden" aria-label="Submit Work">
+            <div class="section-header">
+              <h3>Submit Work</h3>
+            </div>
+            <form id="worker-submit-work-form" class="dashboard-form card-form">
+              <div class="form-group">
+                <label for="work-project-select">Select Assigned Project</label>
+                <select id="work-project-select" name="projectId" required>
+                  <option value="">-- Select Project --</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="work-date-input">Work Date</label>
+                  <input type="date" id="work-date-input" name="workDate" required />
+                </div>
+                <div class="form-group">
+                  <label for="work-count-input">Completed Work Quantity</label>
+                  <input type="number" id="work-count-input" name="workCount" min="1" placeholder="e.g. 25" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="work-details-input">Work Details / Notes</label>
+                <textarea id="work-details-input" name="workDetails" rows="3" placeholder="Enter details of completed work" required></textarea>
+              </div>
+              <p id="worker-submit-work-message" class="form-message" role="status"></p>
+              <button type="submit" id="worker-submit-work-btn" class="btn btn-primary">Submit Work</button>
+            </form>
+          </section>
+
+          <!-- Worker Earnings & Daily History Section -->
+          <section id="worker-earnings-section" class="dashboard-section hidden" aria-label="Earnings">
+            <div class="section-header">
+              <h3>My Earnings</h3>
+            </div>
+            <div class="stats-grid compact-grid">
+              <div class="stat-card">
+                <span class="stat-label">Pending Earnings</span>
+                <strong id="worker-earnings-pending-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Approved Earnings</span>
+                <strong id="worker-earnings-approved-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Paid Amount</span>
+                <strong id="worker-earnings-paid-value" class="stat-value">₹0</strong>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Available Balance</span>
+                <strong id="worker-earnings-available-value" class="stat-value">₹0</strong>
+              </div>
+            </div>
+            <h4>Daily Earnings History</h4>
+            <div class="table-wrap">
+              <table id="worker-earnings-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Project</th>
+                    <th>Quantity</th>
+                    <th>Rate (₹)</th>
+                    <th>Earned Amount (₹)</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="worker-earnings-tbody"></tbody>
+              </table>
+            </div>
+            <p id="worker-earnings-empty" class="empty-state">No earnings history recorded yet.</p>
+          </section>
+
+          <!-- Worker Payment History Section -->
+          <section id="worker-payment-history-section" class="dashboard-section hidden" aria-label="Payment History">
+            <div class="section-header">
+              <h3>Payment History</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="worker-payment-history-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Payment Date</th>
+                    <th>Amount (₹)</th>
+                    <th>Method</th>
+                    <th>UTR / Ref</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="worker-payment-history-tbody"></tbody>
+              </table>
+            </div>
+            <p id="worker-payment-history-empty" class="empty-state">No payment history available yet.</p>
+          </section>
+
+          <!-- Worker Withdrawals Section -->
+          <section id="worker-withdrawals-section" class="dashboard-section hidden" aria-label="Withdrawals">
+            <div class="section-header">
+              <h3>Withdrawals</h3>
+            </div>
+            <form id="worker-withdrawal-form" class="dashboard-form card-form">
+              <h4>Request Withdrawal (Min. ₹100)</h4>
+              <p class="hint-text">Available Balance: <strong id="withdrawal-available-balance-hint">₹0</strong></p>
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="withdrawal-amount-input">Amount (₹)</label>
+                  <input type="number" id="withdrawal-amount-input" name="amount" min="100" step="1" placeholder="Minimum ₹100" required />
+                </div>
+                <div class="form-group">
+                  <label for="withdrawal-method-select">Payment Method</label>
+                  <select id="withdrawal-method-select" name="method" required>
+                    <option value="phonepe">PhonePe (UPI)</option>
+                    <option value="gpay">Google Pay (UPI)</option>
+                    <option value="paytm">Paytm (UPI)</option>
+                    <option value="other_upi">Other UPI App</option>
+                    <option value="bank">Bank Transfer</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- UPI Fields -->
+              <div id="withdrawal-upi-fields" class="form-group">
+                <label for="withdrawal-upi-id-input">UPI ID</label>
+                <input type="text" id="withdrawal-upi-id-input" name="upiId" placeholder="e.g. name@upi" />
+              </div>
+
+              <!-- Bank Transfer Fields -->
+              <div id="withdrawal-bank-fields" class="hidden">
+                <div class="form-group">
+                  <label for="withdrawal-bank-holder">Account Holder Name</label>
+                  <input type="text" id="withdrawal-bank-holder" name="bankHolder" placeholder="Account holder name" />
+                </div>
+                <div class="form-group">
+                  <label for="withdrawal-bank-ifsc">IFSC Code</label>
+                  <input type="text" id="withdrawal-bank-ifsc" name="bankIfsc" placeholder="e.g. SBIN0001234" maxlength="11" />
+                </div>
+                <div class="form-row">
+                  <div class="form-group">
+                    <label for="withdrawal-bank-account">Account Number</label>
+                    <input type="text" id="withdrawal-bank-account" name="bankAccount" placeholder="Account number" />
+                  </div>
+                  <div class="form-group">
+                    <label for="withdrawal-bank-confirm">Confirm Account Number</label>
+                    <input type="text" id="withdrawal-bank-confirm" name="bankConfirm" placeholder="Confirm account number" />
+                  </div>
+                </div>
+              </div>
+
+              <p id="worker-withdrawal-message" class="form-message" role="status"></p>
+              <button type="submit" id="worker-request-withdrawal-btn" class="btn btn-primary">Request Withdrawal</button>
+            </form>
+
+            <div class="table-wrap">
+              <table id="worker-withdrawals-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Amount (₹)</th>
+                    <th>Method</th>
+                    <th>UTR / Ref</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="worker-withdrawals-tbody"></tbody>
+              </table>
+            </div>
+            <p id="worker-withdrawals-empty" class="empty-state">No withdrawal requests submitted yet.</p>
+          </section>
+
+          <!-- Worker Training Section -->
+          <section id="worker-training-section" class="dashboard-section hidden" aria-label="Training">
+            <div class="section-header">
+              <h3>Training</h3>
+            </div>
+            <div id="worker-training-list" class="cards-list"></div>
+            <p id="worker-training-empty" class="empty-state">No published training content available yet.</p>
+          </section>
+
+          <!-- Worker Notifications Section -->
+          <section id="worker-notifications-section" class="dashboard-section hidden" aria-label="Worker Notifications">
+            <div class="section-header">
+              <h3>Notifications</h3>
+              <button type="button" id="worker-mark-all-read-btn" class="btn btn-outline btn-sm">Mark All as Read</button>
+            </div>
+            <div id="worker-notifications-list" class="cards-list"></div>
+            <p id="worker-notifications-empty" class="empty-state">No notifications yet.</p>
+          </section>
+
+          <!-- Worker Support Section -->
+          <section id="worker-support-section" class="dashboard-section hidden" aria-label="Support">
+            <div class="section-header">
+              <h3>Support</h3>
+            </div>
+            <div class="help-banner">
+              <span class="help-label">Need Help? Call/Contact:</span>
+              <a id="worker-support-phone-link" href="tel:" class="help-phone">Not configured</a>
+            </div>
+            <form id="worker-support-form" class="dashboard-form card-form">
+              <div class="form-group">
+                <label for="support-subject-input">Subject</label>
+                <input type="text" id="support-subject-input" name="subject" placeholder="Enter issue subject" required />
+              </div>
+              <div class="form-group">
+                <label for="support-message-input">Message</label>
+                <textarea id="support-message-input" name="message" rows="3" placeholder="Describe your issue in detail" required></textarea>
+              </div>
+              <p id="worker-support-message" class="form-message" role="status"></p>
+              <button type="submit" id="worker-submit-support-btn" class="btn btn-primary">Submit Support Request</button>
+            </form>
+            <div id="worker-support-tickets-list" class="cards-list"></div>
+            <p id="worker-support-empty" class="empty-state">No support requests submitted yet.</p>
+          </section>
+
+          <!-- Worker Settings Section -->
+          <section id="worker-settings-section" class="dashboard-section hidden" aria-label="Worker Settings">
+            <div class="section-header">
+              <h3>Settings</h3>
+            </div>
+            <form id="worker-password-change-form" class="dashboard-form card-form">
+              <h4>Change Password</h4>
+              <div class="form-group">
+                <label for="worker-new-password">New Password</label>
+                <input type="password" id="worker-new-password" name="newPassword" minlength="6" placeholder="Minimum 6 characters" required />
+              </div>
+              <div class="form-group">
+                <label for="worker-confirm-new-password">Confirm New Password</label>
+                <input type="password" id="worker-confirm-new-password" name="confirmNewPassword" minlength="6" placeholder="Re-enter new password" required />
+              </div>
+              <p id="worker-settings-message" class="form-message" role="status"></p>
+              <button type="submit" id="worker-change-password-btn" class="btn btn-primary">Update Password</button>
+            </form>
+          </section>
+        </main>
       </div>
+    </section>
+  </div>
 
-      <nav id="mainNavigation"></nav>
-
-      <button type="button" id="logoutBtn">Logout</button>
-    </aside>
-
-    <main id="pageContent">
-      <div id="dashboardPage">
-        <h2 id="dashboardTitle">Dashboard</h2>
-        <p>Welcome to Tele Calling Customer Service</p>
-      </div>
-    </main>
-
-  </section>
-
-  <script type="module" src="app.js"></script>
+  <script type="module" src="/src/app.js"></script>
 </body>
 </html>
