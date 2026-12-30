@@ -49,7 +49,7 @@ function fail(error) {
 function go(screen) {
   document.querySelectorAll(".screen").forEach(x => { x.classList.add("hidden"); x.classList.remove("active"); });
   $(screen)?.classList.remove("hidden");
-  $(screen)?.classList.add("active");
+  $(screen)?.classList.add("active");$(screen)?.style?.removeProperty("display");
   window.scrollTo?.(0,0);
 }
 function openOwnerSection(id) {
@@ -2927,4 +2927,20 @@ document.addEventListener("click", (e) => {
   hideAllDash();
   const iv = setInterval(applyGate, 200);
   window.addEventListener("beforeunload", ()=>clearInterval(iv));
+})();
+
+/* MTS_OPENING_FLASH_RESTORE_V1 */
+(()=>{
+  const op = document.getElementById("opening-screen");
+  if(op && !window.__mtsVerifiedRole){
+    op.classList.remove("hidden");
+    op.classList.add("active");
+    op.style.removeProperty("display");
+  }
+  setTimeout(()=>{
+    const curOp = document.getElementById("opening-screen");
+    if(curOp && !curOp.classList.contains("hidden") && !window.__mtsVerifiedRole && typeof go === "function"){
+      go("auth-choice-screen");
+    }
+  }, 2600);
 })();
