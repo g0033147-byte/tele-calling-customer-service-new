@@ -1921,7 +1921,7 @@ document.addEventListener("click", (e) => {
     box.innerHTML = `
       <div class="mts-mw-card">
         <div class="mts-mw-row">
-          <div><b>Withdrawal Notifications</b><div class="mts-mw-sub">Pending: ${pending.length} • Total: ${list.length}</div></div>
+          <div><b>Withdrawal Notifications <button type="button" class="mts-mw-btn" id="mts-wd-view-all" style="padding:4px 10px;font-size:11px;margin-left:8px;">View All</button></b><div class="mts-mw-sub">Pending: ${pending.length} • Total: ${list.length}</div></div>
           <span class="mts-mw-badge ${pending.length ? "pending" : "approved"}">${pending.length ? pending.length + " NEW" : "CLEAR"}</span>
         </div>
       </div>
@@ -1974,20 +1974,6 @@ document.addEventListener("click", (e) => {
       attachTab();
     });
 
-    box.querySelector("#mts-wd-add").onsubmit = e => {
-      e.preventDefault();
-      const f = new FormData(e.target);
-      let meta = {};
-      try { meta = JSON.parse(decodeURIComponent(String(f.get("worker") || "{}"))); } catch {}
-      const bank = String(f.get("bank") || "").trim() || meta.bank || "";
-      const ifsc = String(f.get("ifsc") || "").trim() || meta.ifsc || "";
-      const arr = getWithdrawals();
-      arr.push({ id: "wd-" + Date.now(), workerId: meta.id || "", workerName: meta.name || "Worker", phone: meta.phone || "", amount: Number(f.get("amount") || 0), bank, ifsc, status: "pending", requestedAt: today(), utr: "" });
-      wr(K.wd, arr);
-      syncBank(meta.id, meta.name, bank, ifsc);
-      renderWd(pnl);
-      attachTab();
-    };
   };
 
   const attachTab = () => {
@@ -2020,3 +2006,103 @@ document.addEventListener("click", (e) => {
   });
 })();
 (()=>{const lockWorker=()=>{if(localStorage.getItem("mts_active_role")==="worker"){document.body.dataset.mtsMode="worker";document.body.dataset.role="worker";const w=document.getElementById("worker-dashboard-screen");if(w){w.classList.remove("hidden");w.classList.add("active");}}};lockWorker();setInterval(lockWorker,1500);})();
+
+// === MTS_WD_VIEW_ALL_WORKER_FLOW ===
+(()=>{
+  const readAllWd=()=>{
+    const out=[];
+    try{
+      for(const k of Object.keys(localStorage)){
+        if(!/wd|withdraw/i.test(k))continue;
+        const v=JSON.parse(localStorage.getItem(k)||"null");
+        if(Array.isArray(v))out.push(...v);
+      }
+    }catch{}
+    const seen=new Set();
+    return out.filter(x=>{
+      if(!x||typeof x!=="object")return false;
+      const id=String(x.id||(x.workerName||x.name||"")+"|"+(x.amount||"")+"|"+(x.requestedAt||""));
+      if(seen.has(id))return false;
+      seen.add(id);
+      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
+    });
+  };
+
+  const renderWdAll=(panel)=>{
+    const btn=panel.querySelector("#mts-wd-view-all");
+    if(!btn)return;
+    let box=panel.querySelector("#mts-wd-all-box");
+    if(!box){
+      box=document.createElement("div");
+      box.id="mts-wd-all-box";
+      box.style.cssText="margin-top:10px;padding:10px;border-radius:10px;background:rgba(15,23,42,0.92);border:1px solid rgba(148,163,184,0.28);font-size:12px;max-height:280px;overflow:auto;display:none;";
+      btn.parentElement.appendChild(box);
+    }
+    const rows=readAllWd();
+    box.innerHTML=rows.length
+      ? rows.map(r=>`<div style="padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.16);line-height:1.45;">
+          <b>${r.workerName||r.name||"Worker"}</b> • ₹${r.amount||0} • <span>${String(r.status||"pending").toUpperCase()}</span><br>
+          <span>Phone: ${r.phone||"-"}</span><br>
+          <span>Bank/Account: ${r.bank||"-"} • IFSC: ${r.ifsc||"-"}</span>
+          ${r.utr?`<br><span>UTR: ${r.utr}</span>`:""}
+        </div>`).join("")
+      : `<div style="opacity:.75;">अभी कोई withdrawal notification नहीं है।</div>`;
+    return box;
+  };
+
+  const bindOwnerViewAll=()=>{
+    const btn=document.getElementById("mts-wd-view-all");
+    if(!btn||btn.dataset.bound)return;
+    btn.dataset.bound="1";
+    btn.onclick=()=>{
+      const panel=document.getElementById("mts-mw-panel")||btn.closest(".mts-mw-panel,section,div");
+      if(!panel)return;
+      const box=renderWdAll(panel);
+      if(!box)return;
+      const open=box.dataset.open==="1";
+      box.dataset.open=open?"0":"1";
+      box.style.display=open?"none":"block";
+      btn.textContent=open?"View All":"Hide";
+    };
+  };
+
+  const mountWorkerWdForm=()=>{
+    if(localStorage.getItem("mts_active_role")!=="worker")return;
+    const host=document.getElementById("worker-dashboard-screen");
+    if(!host||host.querySelector("#mts-worker-wd-card"))return;
+    const card=document.createElement("div");
+    card.id="mts-worker-wd-card";
+    card.style.cssText="margin:12px 0;padding:12px;border-radius:12px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.25);";
+    card.innerHTML=`
+      <div style="font-weight:700;margin-bottom:8px;">Withdrawal Request</div>
+      <div style="display:grid;gap:8px;">
+        <input id="mts-w-amount" type="number" min="1" placeholder="Amount (₹)">
+        <input id="mts-w-bank" type="text" placeholder="Bank / Account Number">
+        <input id="mts-w-ifsc" type="text" placeholder="IFSC Code">
+        <button type="button" id="mts-w-submit" class="mts-mw-btn">Send Withdrawal Request</button>
+        <div id="mts-w-msg" style="font-size:12px;opacity:.85;"></div>
+      </div>`;
+    host.appendChild(card);
+    card.querySelector("#mts-w-submit").onclick=()=>{
+      const amount=Number(card.querySelector("#mts-w-amount").value||0);
+      const bank=card.querySelector("#mts-w-bank").value.trim();
+      const ifsc=card.querySelector("#mts-w-ifsc").value.trim().toUpperCase();
+      const msg=card.querySelector("#mts-w-msg");
+      if(!amount||!bank||!ifsc){msg.textContent="Amount, Bank/Account और IFSC भरें।";return;}
+      const key="mts_withdrawals";
+      let arr=[];
+      try{arr=JSON.parse(localStorage.getItem(key)||"[]");if(!Array.isArray(arr))arr=[];}catch{arr=[];}
+      arr.unshift({
+        id:"wd-"+Date.now(),
+        workerName:localStorage.getItem("mts_worker_name")||"Worker",
+        phone:localStorage.getItem("mts_worker_phone")||"",
+        amount,bank,ifsc,status:"pending",
+        requestedAt:new Date().toISOString().slice(0,10),utr:""
+      });
+      localStorage.setItem(key,JSON.stringify(arr));
+      msg.textContent="Withdrawal request भेज दी गई है।";
+    };
+  };
+
+  setInterval(()=>{bindOwnerViewAll();mountWorkerWdForm();},900);
+})();
