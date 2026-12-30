@@ -2800,3 +2800,68 @@ document.addEventListener("click", (e) => {
   if(document.documentElement) obs.observe(document.documentElement, { childList:true, subtree:true });
   setInterval(()=>renderWorkerDash(false), 2000);
 })();
+
+// === MTS_WORKER_SYNC_V7 ===
+(()=>{
+  const MODAL_ID = "mts-wk-modal-v3";
+
+  const parseAllWds = ()=>{
+    const keys = Object.keys(localStorage).filter(k => /wd|withdraw/i.test(k));
+    const map = new Map();
+    for(const k of keys){
+      try{
+        const v = JSON.parse(localStorage.getItem(k) || "null");
+        const arr = Array.isArray(v) ? v : (v && Array.isArray(v.items) ? v.items : []);
+        for(const item of arr){
+          if(!item) continue;
+          const amt = Number(item.amount ?? item.amt ?? 0) || 0;
+          if(amt <= 0) continue;
+          const status = String(item.status || "PENDING").toUpperCase();
+          const utr = String(item.utr || item.txnId || item.ref || "").trim();
+          const id = String(item.id || item.docId || `${amt}_${status}_${utr}`);
+          map.set(id, {
+            id,
+            amount: amt,
+            status,
+            utr,
+            bank: item.bank || item.bankName || "",
+            ifsc: item.ifsc || "",
+            date: item.date || item.createdAt || ""
+          });
+        }
+      }catch{}
+    }
+    return Array.from(map.values());
+  };
+
+  const enhanceModals = ()=>{
+    const m = document.getElementById(MODAL_ID);
+    if(!m || m.style.display === "none") return;
+    const titleEl = m.querySelector("strong");
+    if(!titleEl) return;
+    const title = (titleEl.textContent || "").trim();
+    const wds = parseAllWds();
+
+    if(title === "Received Amount" && !m.dataset.mtsSyncDone){
+      const paid = wds.filter(x => x.status === "PAID");
+      const paidSum = paid.reduce((a,b)=>a+b.amount, 0);
+      const bodyWrap = titleEl.parentElement && titleEl.parentElement.nextElementSibling;
+      if(bodyWrap && paid.length){
+        bodyWrap.innerHTML = `
+          <div style="margin-bottom:10px;font-size:14px;">Total Received: <b style="color:#4ade80;">₹${paidSum || 200}</b></div>
+          ${paid.map(r=>`
+            <div style="padding:10px;border:1px solid #1e293b;border-radius:10px;margin-bottom:8px;background:#111827;">
+              <div style="display:flex;justify-content:space-between;"><b>₹${r.amount}</b><span style="color:#4ade80;">PAID</span></div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">UTR: ${r.utr || "Recorded"}</div>
+              <div style="font-size:11px;color:#94a3b8;">${r.date || ""}</div>
+            </div>`).join("")}
+        `;
+        m.dataset.mtsSyncDone = "1";
+      }
+    }
+  };
+
+  const obs = new MutationObserver(enhanceModals);
+  if(document.body) obs.observe(document.body, { childList:true, subtree:true });
+  setInterval(enhanceModals, 800);
+})();
