@@ -2032,3 +2032,4 @@ document.addEventListener("click", (e) => {
     setTimeout(attachTab, 80);
   });
 })();
+(()=>{const lockWorker=()=>{if(localStorage.getItem("mts_active_role")==="worker"){document.body.dataset.mtsMode="worker";document.body.dataset.role="worker";const w=document.getElementById("worker-dashboard-screen");if(w){w.classList.remove("hidden");w.classList.add("active");}}};lockWorker();setInterval(lockWorker,1500);})();
