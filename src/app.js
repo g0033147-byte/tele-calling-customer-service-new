@@ -2253,3 +2253,77 @@ document.addEventListener("click", (e) => {
 
   setInterval(enhanceOwnerPanel,700);
 })();
+
+// === MTS_AUTO_WD_DEDUP_V4 ===
+(()=>{
+  const readWdUnique=()=>{
+    const out=[];
+    try{
+      for(const k of Object.keys(localStorage)){
+        if(!/wd|withdraw/i.test(k))continue;
+        const v=JSON.parse(localStorage.getItem(k)||"null");
+        if(Array.isArray(v))out.push(...v);
+      }
+    }catch{}
+    const seen=new Set();
+    return out.filter(x=>{
+      if(!x||typeof x!=="object")return false;
+      const sig=[
+        String(x.id||x.docId||"").trim(),
+        String(x.workerName||x.name||"").trim().toLowerCase(),
+        String(x.amount||"").trim(),
+        String(x.bank||"").trim(),
+        String(x.ifsc||"").trim().toUpperCase(),
+        String(x.requestedAt||x.createdAt||"").slice(0,10)
+      ].join("|");
+      const key=x.id||x.docId||sig;
+      if(seen.has(key))return false;
+      seen.add(key);
+      return Boolean(x.workerName||x.name||x.amount||x.bank||x.ifsc);
+    });
+  };
+
+  const syncPanelAuto=()=>{
+    const panel=document.getElementById("mts-mw-panel");
+    if(!panel)return;
+
+    const rows=readWdUnique();
+    const pending=rows.filter(r=>String(r.status||"pending").toLowerCase()==="pending").length;
+
+    // 1) Auto-sync Withdrawals tab count
+    panel.querySelectorAll("button,[role=tab]").forEach(btn=>{
+      const txt=(btn.textContent||"").trim();
+      if(/^Withdrawals\s*\(/i.test(txt)){
+        const target=`Withdrawals (${pending})`;
+        if(txt!==target)btn.textContent=target;
+      }
+    });
+
+    // 2) Auto-sync Pending • Total line
+    panel.querySelectorAll("*").forEach(el=>{
+      if(el.children.length===0 && /Pending:\s*\d+\s*[•|]\s*Total:\s*\d+/i.test(el.textContent||"")){
+        const target=`Pending: ${pending} • Total: ${rows.length}`;
+        if(el.textContent!==target)el.textContent=target;
+      }
+    });
+
+    // 3) Hide duplicate outer withdrawal cards while View All box is open
+    const box=panel.querySelector("#mts-wd-all-box");
+    const isOpen=Boolean(box && box.dataset.open==="1" && box.style.display!=="none");
+    const wdSection=panel.querySelector("#mts-wd-view-all")?.closest("section,div");
+    const cardsContainer=wdSection?.parentElement||panel;
+
+    cardsContainer.querySelectorAll(":scope > div, :scope > .mts-mw-card").forEach(card=>{
+      if(card.contains(box)||card.querySelector("#mts-wd-view-all"))return;
+      const t=(card.textContent||"");
+      const looksLikeWdCard=/UTR:|IFSC:|बैंक:|PENDING|PAID/i.test(t) && /₹/.test(t);
+      if(looksLikeWdCard){
+        card.style.display=isOpen?"none":"";
+      }
+    });
+  };
+
+  // Auto-refresh on storage changes & every 600ms
+  window.addEventListener("storage",()=>setTimeout(syncPanelAuto,50));
+  setInterval(syncPanelAuto,600);
+})();
