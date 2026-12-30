@@ -2857,3 +2857,81 @@ document.addEventListener("click", (e) => {
   }, true);
   setInterval(syncView, 300);
 })();
+
+// === MTS_AUTH_FIX_V17 ===
+(()=>{
+  const SCREENS = [
+    "auth-choice-screen",
+    "owner-login-screen",
+    "worker-login-screen",
+    "worker-register-screen",
+    "owner-dashboard-screen",
+    "worker-dashboard-screen"
+  ];
+
+  const hideAllScreensExcept = (activeId)=>{
+    SCREENS.forEach(id=>{
+      const el = document.getElementById(id);
+      if(!el) return;
+      if(id === activeId){
+        el.classList.remove("hidden");
+        el.style.removeProperty("display");
+      } else {
+        el.classList.add("hidden");
+        el.style.setProperty("display", "none", "important");
+      }
+    });
+  };
+
+  const syncScreenGuard = ()=>{
+    if(!document.body) return;
+    const ownerLogin = document.getElementById("owner-login-screen");
+    const workerLogin = document.getElementById("worker-login-screen");
+    const ownerDash = document.getElementById("owner-dashboard-screen");
+    const workerDash = document.getElementById("worker-dashboard-screen");
+
+    const ownerLoginOpen = ownerLogin && !ownerLogin.classList.contains("hidden") && ownerLogin.offsetParent !== null;
+    const workerLoginOpen = workerLogin && !workerLogin.classList.contains("hidden") && workerLogin.offsetParent !== null;
+
+    if(ownerLoginOpen){
+      hideAllScreensExcept("owner-login-screen");
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk) wk.style.setProperty("display", "none", "important");
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+      return;
+    }
+
+    if(workerLoginOpen){
+      hideAllScreensExcept("worker-login-screen");
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk) wk.style.setProperty("display", "none", "important");
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready","mts-ow-active");
+      return;
+    }
+
+    if(ownerDash && !ownerDash.classList.contains("hidden") && ownerDash.offsetParent !== null){
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk) wk.style.setProperty("display", "none", "important");
+      document.body.classList.remove("mts-wk-lock","mts-wk-active","mts-wk-ready");
+    }
+  };
+
+  document.addEventListener("click", (e)=>{
+    const btn = e.target && e.target.closest && e.target.closest("#show-owner-login-btn,#show-worker-login-btn,#owner-logout-btn,#worker-logout-btn");
+    if(!btn) return;
+    if(btn.id === "show-owner-login-btn"){
+      try{ localStorage.removeItem("mts_wk_v3_cache"); }catch{}
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk) wk.remove();
+      setTimeout(()=>hideAllScreensExcept("owner-login-screen"), 0);
+    } else if(btn.id === "show-worker-login-btn"){
+      setTimeout(()=>hideAllScreensExcept("worker-login-screen"), 0);
+    } else if(btn.id === "owner-logout-btn" || btn.id === "worker-logout-btn"){
+      try{ localStorage.removeItem("mts_wk_v3_cache"); localStorage.removeItem("mts_active_role_v10"); }catch{}
+      const wk = document.getElementById("mts-wk-dash-v3");
+      if(wk) wk.remove();
+    }
+  }, true);
+
+  setInterval(syncScreenGuard, 250);
+})();
